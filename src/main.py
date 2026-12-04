@@ -20,7 +20,7 @@ async def main(page: ft.Page):
     db = Database(directory / "resume.db")
     from ui.app import ResumeForgeApp
     app = ResumeForgeApp(page, db)
-    app.show_home()
+    app.show_welcome()
 
 
 if __name__ == "__main__":

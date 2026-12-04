@@ -3,11 +3,12 @@ from pathlib import Path
 import asyncio
 import logging
 import flet as ft
-from config import MAX_BACKUP_BYTES, VERSION
+from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
 from logic.resume_engine import blank_resume, sample_resume, import_json, export_json
 from logic.html_generator import html_bytes
 from logic.pdf_generator import pdf_bytes
 from ui.theme import title, MUTED
+from ui.welcome_page import build_welcome
 from ui.home_page import build_home
 from ui.editor_page import EditorPage
 from ui.preview_page import build_preview
@@ -30,9 +31,10 @@ class ResumeForgeApp:
                 ft.Column([ft.Text("ResumeForge", size=21, font_family="VazirmatnBold"),
                            ft.Text("محلی • رایگان • متن‌باز", size=10, color=MUTED)], spacing=0, expand=True),
                 ft.IconButton(ft.Icons.HOME_OUTLINED, on_click=lambda e: self.go_home(), tooltip="خانه"),
+                ft.IconButton(ft.Icons.INFO_OUTLINE, on_click=lambda e: self.go_welcome(), tooltip="خوش‌آمدگویی و دربارهٔ سازنده"),
                 self.theme_button,
             ])), self.content,
-            ft.Container(padding=ft.Padding(24, 8, 24, 8), content=ft.Text(f"نسخه {VERSION}  ·  داده‌های شما نزد شما می‌مانند", size=10, color=MUTED)),
+            ft.Container(padding=ft.Padding(24, 8, 24, 8), content=ft.Text(f"نسخه {VERSION}  ·  سازنده: {CREATOR_NAME}  ·  داده‌های شما نزد شما می‌مانند", size=10, color=MUTED)),
         ], expand=True, spacing=0)))
 
     def notify(self, message, error=False):
@@ -50,6 +52,20 @@ class ResumeForgeApp:
         self.page.bgcolor = "#0B1020" if dark else "#F1F5F9"
         self.theme_button.icon = ft.Icons.LIGHT_MODE_OUTLINED if dark else ft.Icons.DARK_MODE_OUTLINED
         self.page.update()
+
+    def show_welcome(self):
+        self.editor = None
+        self.dirty = False
+        self.mode = "welcome"
+        self.page.floating_action_button = None
+        self.content.content = build_welcome(self)
+        self.page.update()
+
+    def go_welcome(self):
+        if self.dirty:
+            self.confirm("تغییرات ذخیره نشده‌اند", "با خروج از ویرایش، تغییرات ذخیره‌نشده از بین می‌روند. ادامه می‌دهید؟", self.show_welcome)
+        else:
+            self.show_welcome()
 
     def show_home(self):
         self.editor = None

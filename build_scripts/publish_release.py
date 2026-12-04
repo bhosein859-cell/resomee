@@ -15,10 +15,10 @@ if __name__ == "__main__":
     sha = os.environ["GITHUB_SHA"]
     tag = ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else "build-" + sha[:12]
     notes = (
-        "نسخه‌های آفلاین ویندوز و اندروید ResumeForge:\n"
+        "نسخه‌های آفلاین ویندوز و اندروید ResumeForge (سازنده: حسین بختیاری):\n"
         "- **اندروید (`ResumeForge-android.apk`)**: فایل APK را دانلود و روی اندروید ۷.۰ به بالا نصب کنید.\n"
         "- **ویندوز (`ResumeForge-windows-x64.zip`)**: ابتدا کل فایل ZIP را استخراج (Extract) کنید و سپس `ResumeForge.exe` را اجرا نمایید.\n\n"
-        "Offline builds. Windows: extract the full ZIP before running ResumeForge.exe. "
+        "Offline builds (Created by Hossein Bakhtiari). Windows: extract the full ZIP before running ResumeForge.exe. "
         "Android: install ResumeForge-android.apk (Android 7.0+ / API 24+)."
     )
     args = ["release", "create", tag, "--target", sha, "--title", "ResumeForge " + tag, "--notes", notes]

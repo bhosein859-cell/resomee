@@ -16,7 +16,7 @@ dependencies = [
 [tool.flet]
 org = "org.resumeforge"
 product = "ResumeForge Offline"
-company = "ResumeForge Contributors"
+company = "Hossein Bakhtiari"
 project = "resumeforge"
 artifact = "ResumeForge"
 build_number = 1
