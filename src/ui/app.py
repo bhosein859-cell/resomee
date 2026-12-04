@@ -24,7 +24,7 @@ class ResumeForgeApp:
         self.mode = "home"
         self.content = ft.Container(expand=True)
         self.theme_button = ft.IconButton(ft.Icons.LIGHT_MODE_OUTLINED, on_click=self.toggle_theme, tooltip="تم روشن / تیره")
-        self.page.add(ft.Column([
+        self.page.add(ft.SafeArea(expand=True, content=ft.Column([
             ft.Container(padding=ft.Padding(22, 14, 22, 14), content=ft.Row([
                 ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, color="#60A5FA", size=28),
                 ft.Column([ft.Text("ResumeForge", size=21, font_family="VazirmatnBold"),
@@ -33,7 +33,7 @@ class ResumeForgeApp:
                 self.theme_button,
             ])), self.content,
             ft.Container(padding=ft.Padding(24, 8, 24, 8), content=ft.Text(f"نسخه {VERSION}  ·  داده‌های شما نزد شما می‌مانند", size=10, color=MUTED)),
-        ], expand=True, spacing=0))
+        ], expand=True, spacing=0)))
 
     def notify(self, message, error=False):
         self.page.show_dialog(ft.SnackBar(ft.Text(message), bgcolor="#9F1239" if error else "#14532D"))
