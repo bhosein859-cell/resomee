@@ -1,0 +1,37 @@
+import flet as ft
+from ui.theme import action, card, title, MUTED
+
+
+def build_home(app):
+    rows = app.db.list_resumes()
+    cards = []
+    for row in rows:
+        rid = row["id"]
+        cards.append(card(ft.Column([
+            ft.Row([ft.Icon(ft.Icons.DESCRIPTION_OUTLINED, color="#3B82F6"),
+                    ft.Text(row["title"], size=18, font_family="VazirmatnBold", expand=True)]),
+            ft.Text("آخرین ذخیره (UTC): " + row["updated_at"][:16].replace("T", " "), size=11, color=MUTED),
+            ft.Row([
+                action("ویرایش", lambda e, r=rid: app.open_resume(r), ft.Icons.EDIT_OUTLINED),
+                action("حذف", lambda e, r=rid: app.confirm_delete(r), ft.Icons.DELETE_OUTLINE),
+            ], wrap=True),
+        ], spacing=16), col={"xs": 12, "md": 6, "lg": 4}))
+    return ft.ListView(expand=True, padding=ft.Padding(24, 12, 24, 32), spacing=22, controls=[
+        card(ft.Column([
+            ft.Text("آیندهٔ شغلی‌ات را بساز", color="#60A5FA", size=13),
+            title("تجربه‌های تو، روایت حرفه‌ای تو.", 29),
+            ft.Text("رزومهٔ فارسی برای مدیریت صنعتی؛ بدون حساب کاربری، بدون سرویس خارجی، با اختیار کامل روی داده‌ها.", color=MUTED),
+            ft.Row([
+                action("رزومهٔ جدید", lambda e: app.new_resume(), ft.Icons.ADD, True),
+                action("بازیابی JSON", app.import_backup, ft.Icons.FILE_OPEN_OUTLINED),
+                action("ساخت نمونه", lambda e: app.new_sample(), ft.Icons.AUTO_AWESOME_OUTLINED),
+            ], wrap=True, spacing=12),
+        ], spacing=18), padding=28),
+        ft.Row([title("رزومه‌های من"), ft.Text(f"{len(rows)} رزومه", color=MUTED)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+        ft.ResponsiveRow(cards, spacing=18, run_spacing=18) if cards else card(ft.Column([
+            ft.Icon(ft.Icons.NOTE_ADD_OUTLINED, size=42, color="#60A5FA"),
+            title("اولین رزومه‌ات را شروع کن", 19),
+            ft.Text("اطلاعاتت فقط در پایگاه دادهٔ محلی همین دستگاه ذخیره می‌شود.", color=MUTED),
+        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=14), padding=36),
+        ft.Text("حریم خصوصی: پایگاه داده رمزگذاری نشده است. برای اطلاعات حساس از قفل و رمزگذاری دستگاه استفاده کنید.", size=11, color=MUTED),
+    ])

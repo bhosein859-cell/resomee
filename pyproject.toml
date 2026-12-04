@@ -1,0 +1,41 @@
+[project]
+name = "resumeforge-offline"
+version = "1.0.0"
+description = "Offline Persian resume builder for industrial management students"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "MIT"
+dependencies = [
+  "flet==1.1.4",
+  "reportlab==4.4.10",
+  "pillow==13.0.0",
+  "arabic-reshaper==3.0.0",
+  "python-bidi==0.4.2",
+]
+
+[tool.flet]
+org = "org.resumeforge"
+product = "ResumeForge Offline"
+company = "ResumeForge Contributors"
+project = "resumeforge"
+artifact = "ResumeForge"
+build_number = 1
+
+[tool.flet.app]
+path = "src"
+
+[tool.flet.android]
+min_sdk_version = 23
+# Extract resources used by ReportLab, while still using the modern APK format.
+extract_packages = ["reportlab", "arabic_reshaper"]
+
+[tool.flet.android.permission]
+"android.permission.INTERNET" = false
+"android.permission.ACCESS_NETWORK_STATE" = false
+"android.permission.READ_EXTERNAL_STORAGE" = false
+"android.permission.WRITE_EXTERNAL_STORAGE" = false
+"android.permission.MANAGE_EXTERNAL_STORAGE" = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

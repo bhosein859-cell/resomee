@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.db
+*.db-*
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+release-artifacts/

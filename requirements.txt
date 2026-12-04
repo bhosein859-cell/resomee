@@ -1,0 +1,7 @@
+# Developer environment; flet build reads runtime dependencies from pyproject.toml.
+flet[all]==1.1.4
+reportlab==4.4.10
+pillow==13.0.0
+arabic-reshaper==3.0.0
+# Pure Python bidi implementation: avoids an additional Rust dependency on Android.
+python-bidi==0.4.2
