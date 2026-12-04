@@ -3,6 +3,7 @@ import os
 import sys
 
 APP_NAME = "ResumeForge"
+CREATOR_NAME = "حسین بختیاری"
 VERSION = "1.0.0"
 PRIMARY = "#3B82F6"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
