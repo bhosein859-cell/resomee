@@ -12,7 +12,7 @@ env:
   PYTHONUTF8: '1'
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest

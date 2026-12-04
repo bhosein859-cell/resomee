@@ -52,7 +52,7 @@ def test_invalid_form_is_not_saved(tmp_path):
     assert app.editor.personal["full_name"].error
 
 
-def test_welcome_page_shows_creator_and_enters_home(tmp_path):
+def test_welcome_page_shows_creator_and_enters_home(tmp_path, monkeypatch):
     page = FakePage()
     configure_theme(page)
     app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
@@ -81,20 +81,16 @@ def test_welcome_page_shows_creator_and_enters_home(tmp_path):
     app.show_home()
     assert app.mode == "home"
 
-    import asyncio
     from main import main as entry_main
-    monkeypatch_dir = tmp_path / "entry_data"
-    import os
-    old_env = os.environ.get("RESUMEFORGE_DATA_DIR")
-    os.environ["RESUMEFORGE_DATA_DIR"] = str(monkeypatch_dir)
+    monkeypatch.setenv("RESUMEFORGE_DATA_DIR", str(tmp_path / "entry_data"))
+    entry_page = FakePage()
+    coro = entry_main(entry_page)
     try:
-        entry_page = FakePage()
-        asyncio.run(entry_main(entry_page))
-        entry_texts = "\n".join(collect_texts(entry_page.controls[0]))
-        assert "حسین بختیاری" in entry_texts
-        assert "خوش آمدید" in entry_texts
+        coro.send(None)
+    except StopIteration:
+        pass
     finally:
-        if old_env is None:
-            os.environ.pop("RESUMEFORGE_DATA_DIR", None)
-        else:
-            os.environ["RESUMEFORGE_DATA_DIR"] = old_env
+        coro.close()
+    entry_texts = "\n".join(collect_texts(entry_page.controls[0]))
+    assert "حسین بختیاری" in entry_texts
+    assert "خوش آمدید" in entry_texts
