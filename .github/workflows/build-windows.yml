@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: false
@@ -26,7 +28,7 @@ jobs:
           python -m pip install -r requirements-dev.txt
           python -m pytest -q
       - name: Build Windows release bundle
-        run: flet build windows --python-version 3.13 --build-number ${{ github.run_number }} --verbose --yes
+        run: flet build windows --python-version 3.13 --build-number ${{ github.run_number }} --yes
       - name: Package complete app folder
         shell: pwsh
         run: |
