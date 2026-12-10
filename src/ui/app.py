@@ -6,6 +6,7 @@ import re
 import flet as ft
 from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
 from logic.resume_engine import blank_resume, sample_resume, import_json, export_json
+from logic.workshop_content import LESSON_IDS
 from logic.html_generator import html_bytes
 from logic.pdf_generator import pdf_bytes
 from logic.docx_generator import docx_bytes
@@ -14,6 +15,7 @@ from ui.welcome_page import build_welcome
 from ui.home_page import build_home
 from ui.editor_page import EditorPage
 from ui.preview_page import build_preview
+from ui.workshop_page import build_workshop
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +29,11 @@ class ResumeForgeApp:
         self._autosave_task = None
         self.mode = "home"
         self.home_query = ""
+        self.workshop_language = "fa"
+        self.workshop_focus = None
+        self.workshop_selected_index = 0
+        self.workshop_return_mode = "home"
+        self.workshop_tabs = None
         self.content = ft.Container(expand=True)
         self.theme_button = ft.IconButton(ft.Icons.LIGHT_MODE_OUTLINED, on_click=self.toggle_theme, tooltip="تم روشن / تیره")
         self.page.add(ft.SafeArea(expand=True, content=ft.Column([
@@ -102,6 +109,50 @@ class ResumeForgeApp:
             self.confirm("تغییرات ذخیره نشده‌اند", "با خروج از ویرایش، تغییرات ذخیره‌نشده از بین می‌روند. ادامه می‌دهید؟", self.show_home)
         else:
             self.show_home()
+
+    def show_workshop(self, lesson_id=None):
+        if self.mode != "workshop":
+            self.workshop_return_mode = "editor" if self.mode == "editor" else "home"
+        self.workshop_focus = lesson_id
+        self.workshop_selected_index = (LESSON_IDS.index(lesson_id) if lesson_id in LESSON_IDS
+                                        else getattr(self, "workshop_selected_index", 0))
+        self.mode = "workshop"
+        self.page.floating_action_button = None
+        self.content.content = build_workshop(self, lesson_id)
+        self.page.update()
+
+    def return_from_workshop(self):
+        if self.workshop_return_mode == "editor" and self.editor:
+            self.return_to_editor()
+        else:
+            self.show_home()
+
+    def apply_workshop_example(self, example):
+        """Create/open an editor, apply an offline example, and focus its target tab."""
+        if not self.editor:
+            self.new_resume()
+        target = example.get("target")
+        value = example.get("value", "")
+        tab_index = 0
+        if target == "summary":
+            self.editor.personal["summary"].value = value
+            tab_index = 0
+        elif target == "experience":
+            self.editor.add_record("experience", example.get("record", {}), dirty=False)
+            tab_index = 2
+        elif target == "skills":
+            current = self.editor.skills_field.value or ""
+            self.editor.skills_field.value = current + (("\n" if current else "") + value if value else "")
+            tab_index = 3
+        else:
+            self.notify("نمونه به فیلد قابل اعمال متصل نیست؛ از راهنمای درس استفاده کنید.", True)
+            return
+        self.editor.tabs.selected_index = tab_index
+        self.mark_dirty()
+        self.return_to_editor()
+        self.editor.tabs.selected_index = tab_index
+        self.page.update()
+        self.notify("الگوی نمونه وارد شد؛ عبارت‌های داخل [کروشه] را با تجربهٔ واقعی خودتان جایگزین کنید.")
 
     def confirm(self, heading, message, callback):
         def yes(e):

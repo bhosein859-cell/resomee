@@ -127,3 +127,32 @@ def test_database_migrates_v2_layout_settings_column(tmp_path):
                    "2025-01-01T00:00:00", "2025-01-01T00:00:00"))
     db = Database(path)
     assert db.get("v2")["presentation"] == {}
+
+
+def test_workshop_progress_persists_locally_and_migrates(tmp_path):
+    path = tmp_path / "resume.db"
+    db = Database(path)
+    db.save_workshop_progress({"completed_lessons": ["purpose", "ats"], "checked_items": ["contact"]})
+    reopened = Database(path)
+    assert reopened.get_workshop_progress() == {"completed_lessons": ["purpose", "ats"], "checked_items": ["contact"]}
+    with reopened.connection() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("SELECT count(*) FROM app_state").fetchone()[0] == 1
+
+
+def test_workshop_progress_rejects_bad_values(tmp_path):
+    db = Database(tmp_path / "resume.db")
+    with pytest.raises(ValueError):
+        db.save_workshop_progress({"completed_lessons": "all", "checked_items": []})
+
+
+def test_v3_to_v4_migration_adds_progress_store_without_losing_resumes(tmp_path):
+    path = tmp_path / "v3.db"
+    db = Database(path)
+    saved = db.save(sample_resume())
+    with sqlite3.connect(path) as conn:
+        conn.execute("DROP TABLE app_state")
+        conn.execute("PRAGMA user_version=3")
+    migrated = Database(path)
+    assert migrated.get(saved["id"])["title"] == sample_resume()["title"]
+    assert migrated.get_workshop_progress() == {"completed_lessons": [], "checked_items": []}

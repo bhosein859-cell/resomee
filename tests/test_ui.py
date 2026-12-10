@@ -212,3 +212,84 @@ def test_layout_up_arrow_changes_saved_output_order(tmp_path):
     up.on_click(None)
     assert editor.section_order[:2] == [second, "summary"]
     assert editor.collect()["presentation"]["section_order"][:2] == [second, "summary"]
+
+
+def test_workshop_bilingual_offline_progress_and_back_navigation(tmp_path):
+    from types import SimpleNamespace
+    import flet as ft
+    from logic.workshop_content import LESSON_IDS, WORKSHOP
+    page = FakePage()
+    configure_theme(page)
+    db = Database(tmp_path / "resume.db")
+    app = ResumeForgeApp(page, db)
+    app.show_home()
+    app.show_workshop("formula")
+    assert app.mode == "workshop"
+    assert app.workshop_tabs.selected_index == LESSON_IDS.index("formula")
+    tab_view = app.workshop_tabs.content.controls[1]
+    lesson_checkbox = tab_view.controls[LESSON_IDS.index("formula")].controls[1]
+    lesson_checkbox.value = True
+    lesson_checkbox.on_change(SimpleNamespace(control=lesson_checkbox))
+    checklist = tab_view.controls[5].controls[1]
+    checklist.value = True
+    checklist.on_change(SimpleNamespace(control=checklist))
+    saved = db.get_workshop_progress()
+    assert "formula" in saved["completed_lessons"]
+    assert saved["checked_items"]
+    top_row = app.content.content.content.controls[0]
+    language_picker = top_row.controls[1]
+    language_picker.value = "en"
+    language_picker.on_select(SimpleNamespace(control=language_picker))
+    assert app.workshop_language == "en"
+    assert app.content.content.rtl is False
+    assert len(WORKSHOP["en"]["lessons"]) == 5
+    app.return_from_workshop()
+    assert app.mode == "home"
+
+
+def test_workshop_example_applies_to_editor_and_returns_to_editing(tmp_path):
+    from logic.workshop_content import WORKSHOP
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.show_workshop("formula")
+    app.apply_workshop_example(WORKSHOP["fa"]["examples"][0])
+    assert app.mode == "editor"
+    assert app.editor.tabs.selected_index == 2
+    assert app.editor.records["experience"][-1]["role"].value.startswith("پروژهٔ دانشگاهی")
+    assert "[نتیجهٔ قابل اثبات]" in app.editor.records["experience"][-1]["description"].value
+
+
+def test_workshop_content_is_bundled_five_short_lessons_in_two_languages():
+    from logic.workshop_content import LESSON_IDS, WORKSHOP
+    assert len(LESSON_IDS) == 5
+    for language in ("fa", "en"):
+        content = WORKSHOP[language]
+        assert [lesson["id"] for lesson in content["lessons"]] == list(LESSON_IDS)
+        assert all(3 <= len(lesson["bullets"]) <= 6 for lesson in content["lessons"])
+        assert len(content["examples"]) == 4
+        assert len(content["checklist"]) == 8
+
+
+def test_editor_guide_returns_to_same_editor(tmp_path):
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.edit(sample_resume())
+    original = app.editor
+    app.show_workshop("ats")
+    assert app.workshop_return_mode == "editor"
+    app.return_from_workshop()
+    assert app.mode == "editor" and app.editor is original
+
+
+def test_workshop_skills_example_applies_as_editable_lines(tmp_path):
+    from logic.workshop_content import WORKSHOP
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.show_workshop()
+    app.apply_workshop_example(WORKSHOP["en"]["examples"][3])
+    lines = app.editor.skills_field.value.splitlines()
+    assert lines == ["[Specific tool]", "[Domain method]", "[Reporting]"]
+    assert app.editor.tabs.selected_index == 3

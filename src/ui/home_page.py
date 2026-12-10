@@ -56,6 +56,7 @@ def build_home(app):
                 action("رزومهٔ جدید", lambda e: app.new_resume(), ft.Icons.ADD, True),
                 action("بازیابی JSON", app.import_backup, ft.Icons.FILE_OPEN_OUTLINED),
                 action("ساخت نمونه", lambda e: app.new_sample(), ft.Icons.AUTO_AWESOME_OUTLINED),
+                action("کارگاه رزومه‌نویسی", lambda e: app.show_workshop(), ft.Icons.SCHOOL_OUTLINED),
             ], wrap=True, spacing=12),
         ], spacing=18), padding=28),
         search,

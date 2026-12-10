@@ -294,8 +294,10 @@ class EditorPage:
             ], tight=True, scroll=ft.ScrollMode.AUTO)),
             actions=[ft.TextButton("بستن", on_click=lambda e: self.app.page.pop_dialog())]))
 
-    def _record_pane(self, intro, kinds_with_buttons):
+    def _record_pane(self, intro, kinds_with_buttons, lesson_id=None):
         body = [ft.Text(intro, color=MUTED)]
+        if lesson_id:
+            body.append(action("راهنمای این بخش", lambda e, lesson=lesson_id: self.app.show_workshop(lesson), ft.Icons.SCHOOL_OUTLINED))
         for kind in kinds_with_buttons:
             body.extend([self.hosts[kind], action(RECORD_NEW_BUTTON[kind], lambda e, k=kind: self.add_record(k), ft.Icons.ADD)])
         return pane(body)
@@ -321,12 +323,16 @@ class EditorPage:
         panes = [
             pane([ft.Text("اطلاعات اصلی رزومه؛ نام و عنوان داخلی الزامی‌اند.", color=MUTED),
                   ft.ResponsiveRow([self.title_field, self.template], run_spacing=14),
+                  ft.Row([action("راهنمای این بخش • انتخاب قالب", lambda e: self.app.show_workshop("formats"), ft.Icons.SCHOOL_OUTLINED),
+                          action("راهنمای ATS", lambda e: self.app.show_workshop("ats"), ft.Icons.FACT_CHECK_OUTLINED)], wrap=True),
                   self._photo_section(),
                   ft.ResponsiveRow(list(self.personal.values()), run_spacing=14),
-                  action("نمونهٔ آفلاین برای خلاصهٔ حرفه‌ای", self.suggest_summary, ft.Icons.LIGHTBULB_OUTLINE)]),
+                  ft.Row([action("راهنمای این بخش • خلاصه", lambda e: self.app.show_workshop("formula"), ft.Icons.SCHOOL_OUTLINED),
+                          action("نمونهٔ آفلاین برای خلاصهٔ حرفه‌ای", self.suggest_summary, ft.Icons.LIGHTBULB_OUTLINE)], wrap=True)]),
             self._record_pane("تحصیلات مرتبط، دروس تخصصی و پروژه‌های دانشگاهی را ثبت کنید.", ["education"]),
-            self._record_pane("تجربهٔ کارآموزی، فعالیت انجمن و پروژهٔ درسی هم ارزشمند هستند؛ پروژه‌ها را جدا ثبت کنید.", ["experience", "projects"]),
-            pane([self.skills_field,
+            self._record_pane("تجربهٔ کارآموزی، فعالیت انجمن و پروژهٔ درسی هم ارزشمند هستند؛ پروژه‌ها را جدا ثبت کنید.", ["experience", "projects"], "formula"),
+            pane([action("راهنمای این بخش • مهارت‌ها", lambda e: self.app.show_workshop("formula"), ft.Icons.SCHOOL_OUTLINED),
+                  self.skills_field,
                   action("پیشنهاد مهارت‌های مرتبط", self.suggest_skills, ft.Icons.AUTO_FIX_HIGH),
                   card(ft.Text("برای مدیریت صنعتی: تحلیل عملیات، برنامه‌ریزی تولید، کنترل کیفیت و زنجیرهٔ تأمین. مهارت‌ها را دقیق و صادقانه بنویسید.", color=MUTED)),
                   self.interests_field]),
@@ -337,13 +343,13 @@ class EditorPage:
             pane([ft.Text("ترتیب، نمایش و عنوان بخش‌های خروجی PDF / HTML / Word را شخصی‌سازی کنید. اطلاعات پنهان‌شده در رزومه باقی می‌مانند.", color=MUTED),
                   ft.ResponsiveRow([self.palette, self.accent_field], run_spacing=12), self._layout_controls()]),
         ]
-        tabs = ft.Tabs(length=9, expand=True, content=ft.Column([
+        self.tabs = ft.Tabs(length=9, expand=True, content=ft.Column([
             ft.TabBar(tabs=[ft.Tab(label=s) for s in ("شخصی", "تحصیلی", "شغلی و پروژه", "مهارت‌ها و علایق", "گواهی و زبان", "لینک‌ها و افتخارات", "داوطلبانه و مقالات", "معرف‌ها", "چیدمان و رنگ")], scrollable=True),
             ft.TabBarView(controls=panes, expand=True),
         ], expand=True))
         return ft.Container(padding=ft.Padding(24, 8, 24, 8), expand=True, content=ft.Column([
             ft.Row([title("ویرایش رزومه"), action("پیش‌نمایش و خروجی", lambda e: self.app.show_preview(), ft.Icons.VISIBILITY_OUTLINED)], wrap=True, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-            self.status, tabs,
+            self.status, self.tabs,
         ], expand=True, spacing=12))
 
 
