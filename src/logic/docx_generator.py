@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 from PIL import Image
 
 from logic.resume_engine import PHOTO_PREFIX, templates, validate_resume
-from logic.sections import LABELS
+from logic.sections import LABELS, effective_theme, section_label, visible_sections
 
 INK, MUTED = "172033", "475569"
 FONT = "Vazirmatn"
@@ -29,6 +29,9 @@ RECORD_RENDERERS = {
     "projects": lambda i: (i["name"], i["period"], i["description"]),
     "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
     "awards": lambda i: (i["title"], i["period"], ""),
+    "volunteering": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
+    "publications": lambda i: (i["title"], "  |  ".join(filter(None, (i["publication"], i["period"]))), ""),
+    "references": lambda i: (i["name"], "  |  ".join(filter(None, (i["role"], i["organization"]))), "  |  ".join(filter(None, (i["email"], i["phone"])))),
 }
 PANEL_KINDS = ("skills", "languages", "certifications", "interests", "links")
 
@@ -144,8 +147,8 @@ class DocxBuilder:
         if desc:
             self.text_paragraph(desc, 9.5 if compact else 10, line=1.45)
 
-    def section_body(self, kind, data, accent, compact=False):
-        self.heading(LABELS[kind], accent, compact)
+    def section_body(self, kind, data, accent, compact=False, document=None):
+        self.heading(section_label(document or {}, kind), accent, compact)
         if kind == "summary":
             self.text_paragraph(data, line=1.5)
             return
@@ -163,7 +166,7 @@ class DocxBuilder:
         for item in data:
             title, sub, desc = RECORD_RENDERERS[kind](item)
             self.entry(title, sub, desc, accent, compact)
-            if kind == "projects" and item.get("link"):
+            if kind in ("projects", "publications") and item.get("link"):
                 self.hyperlink_paragraph("", item["link"], 8.5, after=4)
 
     def photo_paragraph(self, data_url, shade=None, align="center"):
@@ -277,13 +280,13 @@ def _minimal_header(b, document, accent):
 
 def _render_body(b, document, theme, compact=False, skip=()):
     accent = _hex_no_hash("111111" if compact else theme["accent"])
-    for kind in theme["section_order"]:
+    for kind in visible_sections(document, theme):
         if kind in skip:
             continue
         data = document["personal"]["summary"] if kind == "summary" else document[kind]
         if not data:
             continue
-        b.section_body(kind, data, accent, compact)
+        b.section_body(kind, data, accent, compact, document)
 
 
 def _sidebar_table(document, theme, accent):
@@ -317,7 +320,7 @@ def _sidebar_table(document, theme, accent):
             data = document[kind]
             if not data:
                 continue
-            para(LABELS[kind], 10, True, "E0E7FF", before=12, after=4, border=(4, "FFFFFF"))
+            para(section_label(document, kind), 10, True, "E0E7FF", before=12, after=4, border=(4, "FFFFFF"))
             if kind in ("skills", "interests"):
                 para("   •  ".join(data), 8, after=4)
             elif kind == "languages":
@@ -337,13 +340,13 @@ def _sidebar_table(document, theme, accent):
         main_blocks.append(name)
         if person["headline"]:
             main_blocks.append(_paragraph_xml(_run_xml(person["headline"], 10.5, True, "334155"), "right", 0, 8))
-        for kind in theme["section_order"]:
+        for kind in visible_sections(document, theme):
             if kind in PANEL_KINDS:
                 continue
             data = document["personal"]["summary"] if kind == "summary" else document[kind]
             if not data:
                 continue
-            main_blocks.append(_paragraph_xml(_run_xml(LABELS[kind], 11, True, accent), "right", 10, 2, border=(8, accent)))
+            main_blocks.append(_paragraph_xml(_run_xml(section_label(document, kind), 11, True, accent), "right", 10, 2, border=(8, accent)))
             if kind == "summary":
                 main_blocks.append(_paragraph_xml(_run_xml(data, 9.5), "right", 0, 4, line=1.5))
                 continue
@@ -366,7 +369,7 @@ def _sidebar_table(document, theme, accent):
                     main_blocks.append(_paragraph_xml(_run_xml(sub, 8, False, MUTED), "right", 0, 1))
                 if desc:
                     main_blocks.append(_paragraph_xml(_run_xml(desc, 9.5), "right", 0, 4, line=1.4))
-                if kind == "projects" and item.get("link"):
+                if kind in ("projects", "publications") and item.get("link"):
                     rid = b.hyperlink(item["link"])
                     main_blocks.append(_paragraph_xml(_hyperlink_xml(item["link"], (rid,), 8), "right", 0, 4))
         return panel_blocks, main_blocks
@@ -389,7 +392,7 @@ def _sidebar_table(document, theme, accent):
 
 def docx_bytes(document):
     doc_model = validate_resume(document)
-    theme = templates()[doc_model["template"]]
+    theme = effective_theme(doc_model, templates()[doc_model["template"]])
     layout = theme.get("layout", "banner")
     compact = layout == "compact"
     accent = "111111" if compact else theme.get("accent", "#3B82F6").lstrip("#")

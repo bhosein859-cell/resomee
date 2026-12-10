@@ -18,6 +18,9 @@ CERTIFICATION_FIELDS = ("title", "issuer", "period")
 LANGUAGE_FIELDS = ("name", "level")
 LINK_FIELDS = ("label", "url")
 AWARD_FIELDS = ("title", "period")
+VOLUNTEER_FIELDS = ("role", "organization", "period", "description")
+PUBLICATION_FIELDS = ("title", "publication", "period", "link")
+REFERENCE_FIELDS = ("name", "role", "organization", "email", "phone")
 RECORD_FIELDS = {
     "education": EDUCATION_FIELDS,
     "experience": EXPERIENCE_FIELDS,
@@ -26,6 +29,9 @@ RECORD_FIELDS = {
     "languages": LANGUAGE_FIELDS,
     "links": LINK_FIELDS,
     "awards": AWARD_FIELDS,
+    "volunteering": VOLUNTEER_FIELDS,
+    "publications": PUBLICATION_FIELDS,
+    "references": REFERENCE_FIELDS,
 }
 LIST_FIELDS = ("skills", "interests")
 RECORD_SECTIONS = tuple(RECORD_FIELDS)
@@ -43,9 +49,11 @@ def templates():
 
 def blank_resume():
     return {"id": None, "title": "رزومهٔ من", "template": "classic", "photo": None,
+            "presentation": {"section_order": [], "hidden_sections": [], "section_titles": {}, "accent": ""},
             "personal": dict.fromkeys(PERSONAL_FIELDS, ""),
             "education": [], "experience": [], "projects": [], "certifications": [],
-            "languages": [], "links": [], "awards": [], "skills": [], "interests": []}
+            "languages": [], "links": [], "awards": [], "volunteering": [], "publications": [],
+            "references": [], "skills": [], "interests": []}
 
 
 def normalize_url(value, label):
@@ -105,6 +113,33 @@ def validate_resume(data):
         raise ValueError("قالب رزومه شناخته‌شده نیست.")
     doc["template"] = template
     doc["photo"] = _photo(data.get("photo"))
+    raw_presentation = data.get("presentation", {})
+    if not isinstance(raw_presentation, dict):
+        raise ValueError("تنظیمات چیدمان رزومه نامعتبر است.")
+    section_ids = {"summary", *ALL_SECTIONS}
+    order = raw_presentation.get("section_order", [])
+    hidden = raw_presentation.get("hidden_sections", [])
+    titles = raw_presentation.get("section_titles", {})
+    if not isinstance(order, list) or len(order) > len(section_ids) or any(not isinstance(k, str) or k not in section_ids for k in order):
+        raise ValueError("ترتیب بخش‌های رزومه نامعتبر است.")
+    if len(set(order)) != len(order):
+        raise ValueError("یک بخش در ترتیب رزومه تکرار شده است.")
+    if not isinstance(hidden, list) or len(hidden) > len(section_ids) or any(not isinstance(k, str) or k not in section_ids for k in hidden):
+        raise ValueError("وضعیت نمایش بخش‌های رزومه نامعتبر است.")
+    if not isinstance(titles, dict) or len(titles) > len(section_ids):
+        raise ValueError("عنوان سفارشی بخش‌ها نامعتبر است.")
+    clean_titles = {}
+    for key, value in titles.items():
+        if key not in section_ids:
+            raise ValueError("کلید عنوان سفارشی ناشناخته است.")
+        clean = _text(value, "عنوان بخش", 80)
+        if clean:
+            clean_titles[key] = clean
+    accent = _text(raw_presentation.get("accent", ""), "رنگ سفارشی", 7)
+    if accent and not re.fullmatch(r"#[0-9A-Fa-f]{6}", accent):
+        raise ValueError("رنگ باید به قالب HEX مانند ‎#2563EB‎ باشد.")
+    doc["presentation"] = {"section_order": list(order), "hidden_sections": list(dict.fromkeys(hidden)),
+                            "section_titles": clean_titles, "accent": accent.upper()}
     personal = data.get("personal")
     if not isinstance(personal, dict):
         raise ValueError("اطلاعات شخصی نامعتبر است.")
@@ -125,7 +160,7 @@ def validate_resume(data):
             clean = {}
             for f in fields:
                 limit = 8000 if f == "description" else 250
-                clean[f] = normalize_url(item.get(f, ""), f) if f == "url" or (kind == "projects" and f == "link") else _text(item.get(f, ""), f, limit)
+                clean[f] = normalize_url(item.get(f, ""), f) if f in ("url", "link") else _text(item.get(f, ""), f, limit)
             if any(clean.values()):
                 if not next(iter(clean.values())):
                     raise ValueError("عنوان مورد را وارد کنید.")
@@ -182,6 +217,9 @@ def sample_resume():
         links=[{"label": "لینکدین", "url": "https://www.linkedin.com/in/sara-ahmadi"},
                {"label": "گیت‌هاب", "url": "https://github.com/sara-ahmadi"}],
         awards=[{"title": "رتبهٔ اول مسابقهٔ بهبود فرایند دانشگاه", "period": "۱۴۰۴"}],
+        volunteering=[{"role": "همیار انجمن علمی", "organization": "انجمن مدیریت صنعتی دانشگاه نمونه", "period": "۱۴۰۳ — ۱۴۰۴", "description": "هماهنگی نشست‌های آموزشی و مستندسازی منابع مطالعاتی برای دانشجویان ورودی جدید."}],
+        publications=[{"title": "مروری بر پیش‌بینی تقاضا در زنجیرهٔ تأمین", "publication": "نشریهٔ دانشجویی مدیریت", "period": "۱۴۰۴", "link": "https://example.com/article"}],
+        references=[{"name": "در صورت درخواست ارائه می‌شود", "role": "", "organization": "", "email": "", "phone": ""}],
         skills=["Excel", "تحقیق در عملیات", "کنترل موجودی", "کار تیمی", "Power BI", "برنامه‌ریزی تولید"],
         interests=["مطالعهٔ سیستم‌های تولید", "تحلیل داده"])
     return deepcopy(doc)

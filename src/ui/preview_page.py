@@ -1,13 +1,13 @@
 import flet as ft
 from logic.resume_engine import templates
 from logic.ats import ats_report
-from logic.sections import LABELS
+from logic.sections import LABELS, effective_theme, section_label, visible_sections
 from ui.theme import action, card, title, MUTED
 
 
 def build_preview(app, doc):
     person = doc["personal"]
-    theme = templates()[doc["template"]]
+    theme = effective_theme(doc, templates()[doc["template"]])
     accent = theme.get("accent", "#3B82F6")
     header_children = []
     if doc.get("photo") and theme.get("show_photo", True):
@@ -27,6 +27,9 @@ def build_preview(app, doc):
         "projects": lambda i: (i["name"], i["period"], i["description"]),
         "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
         "awards": lambda i: (i["title"], i["period"], ""),
+        "volunteering": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
+        "publications": lambda i: (i["title"], "  |  ".join(filter(None, (i["publication"], i["period"]))), ""),
+        "references": lambda i: (i["name"], "  |  ".join(filter(None, (i["role"], i["organization"]))), "  |  ".join(filter(None, (i["email"], i["phone"])))),
     }
 
     def record_card(title_text, sub_text, desc_text, extra=None):
@@ -40,11 +43,11 @@ def build_preview(app, doc):
         return ft.Container(bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH, border_radius=12, padding=14,
                             content=ft.Column(children, spacing=4))
 
-    for kind in theme["section_order"]:
+    for kind in visible_sections(doc, theme):
         data = person["summary"] if kind == "summary" else doc[kind]
         if not data:
             continue
-        body.append(ft.Text(LABELS[kind], size=19, font_family="VazirmatnBold", color=accent))
+        body.append(ft.Text(section_label(doc, kind), size=19, font_family="VazirmatnBold", color=accent))
         if kind == "summary":
             body.append(ft.Text(data, size=14))
         elif kind in ("skills", "interests"):
@@ -59,7 +62,7 @@ def build_preview(app, doc):
         else:
             for item in data:
                 title_text, sub_text, desc_text = record_renderers[kind](item)
-                extra = item.get("link") if kind == "projects" else None
+                extra = item.get("link") if kind in ("projects", "publications") else None
                 body.append(record_card(title_text, sub_text, desc_text, extra))
 
     async def pdf(e):

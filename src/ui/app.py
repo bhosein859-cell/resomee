@@ -2,6 +2,7 @@
 from pathlib import Path
 import asyncio
 import logging
+import re
 import flet as ft
 from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
 from logic.resume_engine import blank_resume, sample_resume, import_json, export_json
@@ -23,7 +24,9 @@ class ResumeForgeApp:
         self.editor = None
         self.dirty = False
         self.busy = False
+        self._autosave_task = None
         self.mode = "home"
+        self.home_query = ""
         self.content = ft.Container(expand=True)
         self.theme_button = ft.IconButton(ft.Icons.LIGHT_MODE_OUTLINED, on_click=self.toggle_theme, tooltip="تم روشن / تیره")
         self.page.add(ft.SafeArea(expand=True, content=ft.Column([
@@ -44,8 +47,26 @@ class ResumeForgeApp:
     def mark_dirty(self, e=None):
         self.dirty = True
         if self.editor:
-            self.editor.status.value = "تغییرات ذخیره‌نشده دارید."
+            self.editor.status.value = "در حال ذخیرهٔ خودکار تغییرات…"
         self.page.update()
+        # Flet event callbacks run on the app loop; debounce rapid keystrokes.
+        # In synchronous controller tests there may be no event loop, so the
+        # explicit Save button remains a deterministic fallback.
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        if self._autosave_task and not self._autosave_task.done():
+            self._autosave_task.cancel()
+        self._autosave_task = loop.create_task(self._autosave_after_delay())
+
+    async def _autosave_after_delay(self):
+        try:
+            await asyncio.sleep(0.8)
+            if self.dirty and self.editor and self.mode in ("editor", "preview"):
+                self.save(quiet=True)
+        except asyncio.CancelledError:
+            return
 
     def toggle_theme(self, e):
         dark = self.page.theme_mode != ft.ThemeMode.DARK
@@ -136,20 +157,40 @@ class ResumeForgeApp:
                                                                   bgcolor="#3B82F6", foreground_color="#FFFFFF", on_click=self.save)
         self.page.update()
 
-    def save(self, e=None):
+    def save(self, e=None, quiet=False):
+        if not quiet and self._autosave_task:
+            try:
+                current = asyncio.current_task()
+            except RuntimeError:
+                current = None
+            if self._autosave_task is not current:
+                self._autosave_task.cancel()
+        if not self.editor:
+            return False
         try:
             doc = self.editor.collect()
             self.editor.document = self.db.save(doc)
             self.dirty = False
-            self.editor.status.value = "همهٔ تغییرات در SQLite ذخیره شد."
+            self.editor.status.value = "همهٔ تغییرات به‌طور خودکار و محلی ذخیره شد."
             self.page.update()
-            self.notify("رزومه ذخیره شد.")
+            if not quiet:
+                self.notify("رزومه ذخیره شد.")
+            return True
         except ValueError as exc:
+            if self.editor:
+                self.editor.status.value = "برای ذخیره، خطاهای فرم را اصلاح کنید."
             self.page.update()
-            self.notify(str(exc), True)
+            if not quiet:
+                self.notify(str(exc), True)
+            return False
         except Exception:
             log.exception("Save failed")
-            self.notify("ذخیره انجام نشد؛ فضای آزاد و دسترسی پوشهٔ داده را بررسی کنید.", True)
+            if self.editor:
+                self.editor.status.value = "ذخیرهٔ خودکار ناموفق بود؛ فضای آزاد و دسترسی پوشه را بررسی کنید."
+            self.page.update()
+            if not quiet:
+                self.notify("ذخیره انجام نشد؛ فضای آزاد و دسترسی پوشهٔ داده را بررسی کنید.", True)
+            return False
 
     def show_preview(self):
         try:
@@ -161,6 +202,19 @@ class ResumeForgeApp:
         except ValueError as exc:
             self.page.update()
             self.notify(str(exc), True)
+
+    @staticmethod
+    def export_filename(doc, kind):
+        """Portable default: Name-JobTitle-Resume.ext, without path characters."""
+        person = doc.get("personal", {})
+        parts = [person.get("full_name", ""), person.get("headline", ""), "Resume"]
+        clean = []
+        for part in parts:
+            part = re.sub(r"[\\/:*?\"<>|\x00-\x1f]", " ", str(part))
+            part = re.sub(r"\s+", "-", part.strip())[:48].strip("-._")
+            if part and part not in clean:
+                clean.append(part)
+        return "-".join(clean or ["ResumeForge"]) + "." + kind
 
     async def export(self, kind, doc):
         if self.busy:
@@ -178,7 +232,7 @@ class ResumeForgeApp:
                 except Exception:
                     downloads = str(Path.home() / "Downloads")
             result = await ft.FilePicker().save_file(
-                file_name=f"ResumeForge-resume.{kind}", initial_directory=downloads,
+                file_name=self.export_filename(doc, kind), initial_directory=downloads,
                 file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=[kind], src_bytes=payload)
             if result:
                 self.notify("فایل صادر شد. برای حفظ نسخهٔ قابل ویرایش، رزومه را نیز ذخیره کنید.")
@@ -196,7 +250,7 @@ class ResumeForgeApp:
                 return
             chosen = files[0]
             if chosen.size > MAX_BACKUP_BYTES:
-                raise ValueError("حجم فایل بیشتر از ۲ مگابایت است.")
+                raise ValueError("حجم فایل بیشتر از ۸ مگابایت است.")
             payload = chosen.bytes
             if payload is None and chosen.path and not self.page.web:
                 with Path(chosen.path).open("rb") as f:

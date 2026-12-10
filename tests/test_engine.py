@@ -121,3 +121,21 @@ def test_link_gets_https_scheme_and_rejects_garbage():
     doc["links"] = [{"label": "بد", "url": "javascript:alert(1)"}]
     with pytest.raises(ValueError):
         validate_resume(doc)
+
+
+def test_presentation_validation_and_legacy_defaults():
+    doc = sample_resume()
+    normalized = validate_resume(doc)
+    assert normalized["presentation"] == {"section_order": [], "hidden_sections": [], "section_titles": {}, "accent": ""}
+    doc["presentation"] = {"section_order": ["summary", "skills"],
+                           "hidden_sections": ["skills"],
+                           "section_titles": {"summary": "پروفایل من"}, "accent": "#0f766e"}
+    result = validate_resume(doc)
+    assert result["presentation"]["accent"] == "#0F766E"
+    doc["presentation"]["accent"] = "red"
+    with pytest.raises(ValueError):
+        validate_resume(doc)
+    doc["presentation"]["accent"] = "#0F766E"
+    doc["presentation"]["section_order"] = ["skills", "skills"]
+    with pytest.raises(ValueError):
+        validate_resume(doc)

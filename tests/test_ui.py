@@ -113,3 +113,102 @@ def test_editor_photo_roundtrip_through_collect_and_db(tmp_path):
     assert doc["photo"] == photo_url
     saved = app.db.save(doc)
     assert app.db.get(saved["id"])["photo"] == photo_url
+
+
+def test_debounced_autosave_persists_without_manual_save(tmp_path, monkeypatch):
+    import asyncio
+    async def immediate_sleep(_delay):
+        return None
+    monkeypatch.setattr(asyncio, "sleep", immediate_sleep)
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.edit(sample_resume())
+    app.editor.title_field.value = "ذخیرهٔ خودکار"
+    app.dirty = True
+    task = app._autosave_after_delay()
+    try:
+        task.send(None)
+    except StopIteration:
+        pass
+    else:
+        task.close()
+        raise AssertionError("autosave coroutine unexpectedly yielded")
+    saved = app.db.list_resumes()
+    assert len(saved) == 1
+    assert app.db.get(saved[0]["id"])["title"] == "ذخیرهٔ خودکار"
+    assert app.dirty is False
+
+
+def test_record_up_arrow_reorders_items(tmp_path):
+    import flet as ft
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.new_resume()
+    app.editor.add_record("experience", {"role": "اول"})
+    app.editor.add_record("experience", {"role": "دوم"}, dirty=False)
+    second_card = app.editor.hosts["experience"].controls[1]
+    controls = second_card.content.controls[1].controls
+    up = next(control for control in controls if isinstance(control, ft.IconButton)
+              and control.icon == ft.Icons.ARROW_UPWARD)
+    up.on_click(None)
+    roles = [item["role"].value for item in app.editor.records["experience"]]
+    assert roles == ["دوم", "اول"]
+
+
+def test_export_filename_is_readable_and_portable(tmp_path):
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    doc = sample_resume()
+    doc["personal"]["full_name"] = "سارا/احمدی"
+    doc["personal"]["headline"] = "تحلیلگر: داده"
+    filename = app.export_filename(doc, "pdf")
+    assert filename.endswith("-Resume.pdf")
+    assert "/" not in filename and ":" not in filename
+
+
+def test_home_search_matches_name_title_and_headline():
+    from ui.home_page import filter_resume_rows
+    rows = [
+        {"id": "1", "title": "رزومهٔ اصلی", "personal": '{"full_name":"سارا احمدی","headline":"تحلیلگر داده"}'},
+        {"id": "2", "title": "مدیریت پروژه", "personal": '{"full_name":"علی رضایی","headline":"مدیر عملیات"}'},
+    ]
+    assert [r["id"] for r in filter_resume_rows(rows, "سارا")] == ["1"]
+    assert [r["id"] for r in filter_resume_rows(rows, "عملیات")] == ["2"]
+    assert len(filter_resume_rows(rows, "")) == 2
+
+
+def test_editor_layout_preferences_collect_and_persist(tmp_path):
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.edit(sample_resume())
+    editor = app.editor
+    editor.section_order.reverse()
+    editor.hidden_sections.add("skills")
+    editor.section_title_fields["summary"].value = "پروفایل"
+    editor.accent_field.value = "#0F766E"
+    result = editor.collect()
+    assert result["presentation"]["hidden_sections"] == ["skills"]
+    assert result["presentation"]["section_titles"]["summary"] == "پروفایل"
+    saved = app.db.save(result)
+    assert app.db.get(saved["id"])["presentation"] == result["presentation"]
+
+
+def test_layout_up_arrow_changes_saved_output_order(tmp_path):
+    import flet as ft
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.edit(sample_resume())
+    editor = app.editor
+    second = editor.section_order[1]
+    row = editor.layout_host.controls[1].content
+    arrow_column = row.controls[2]
+    up = next(control for control in arrow_column.controls
+              if isinstance(control, ft.IconButton) and control.icon == ft.Icons.ARROW_UPWARD)
+    up.on_click(None)
+    assert editor.section_order[:2] == [second, "summary"]
+    assert editor.collect()["presentation"]["section_order"][:2] == [second, "summary"]

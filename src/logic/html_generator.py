@@ -6,7 +6,7 @@ import base64
 from html import escape
 from config import ASSETS_DIR
 from logic.resume_engine import templates, validate_resume
-from logic.sections import LABELS
+from logic.sections import LABELS, effective_theme, section_label, visible_sections
 
 RECORD_RENDERERS = {
     "education": lambda i: (i["degree"], "  |  ".join(filter(None, (i["institution"], i["period"]))), i["description"]),
@@ -14,12 +14,15 @@ RECORD_RENDERERS = {
     "projects": lambda i: (i["name"], i["period"], i["description"]),
     "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
     "awards": lambda i: (i["title"], i["period"], ""),
+    "volunteering": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
+    "publications": lambda i: (i["title"], "  |  ".join(filter(None, (i["publication"], i["period"]))), ""),
+    "references": lambda i: (i["name"], "  |  ".join(filter(None, (i["role"], i["organization"]))), "  |  ".join(filter(None, (i["email"], i["phone"])))),
 }
 
 
 def html_bytes(document):
     doc = validate_resume(document)
-    theme = templates()[doc["template"]]
+    theme = effective_theme(doc, templates()[doc["template"]])
     layout = theme.get("layout", "banner")
     compact = layout == "compact"
     accent = "#111111" if compact else theme.get("accent", "#3B82F6")
@@ -57,9 +60,9 @@ def html_bytes(document):
                 title, sub, desc = RECORD_RENDERERS[kind](item)
                 body += (f'<article><h3 dir="auto">{esc(title)}</h3>'
                          + para(sub, "muted")
-                         + (f'<p class="link" dir="auto"><a rel="noopener noreferrer" href="{esc(item["link"])}">{esc(item["link"])}</a></p>' if kind == "projects" and item.get("link") else "")
+                         + (f'<p class="link" dir="auto"><a rel="noopener noreferrer" href="{esc(item["link"])}">{esc(item["link"])}</a></p>' if kind in ("projects", "publications") and item.get("link") else "")
                          + para(desc) + "</article>")
-        return f'<section><h2>{esc(LABELS[kind])}</h2>{body}</section>'
+        return f'<section><h2>{esc(section_label(doc, kind))}</h2>{body}</section>'
 
     contact_items = [doc["personal"][k] for k in ("email", "phone", "city") if doc["personal"][k]]
     contact = "".join(f'<span dir="auto">{esc(v)}</span>' for v in contact_items)
@@ -77,14 +80,15 @@ def html_bytes(document):
             body = "".join(f"<p><strong dir='auto'>{esc(i['title'])}</strong><br><span class='panel-muted' dir='auto'>{esc('  |  '.join(filter(None, (i['issuer'], i['period']))))}</span></p>" for i in data)
         else:  # links
             body = "".join(f"<p><a dir='auto' rel='noopener noreferrer' href='{esc(i['url'])}'>{esc(i['label'] or i['url'])}</a></p>" for i in data)
-        return f'<div class="panel-block"><h3>{esc(LABELS[kind])}</h3>{body}</div>'
+        return f'<div class="panel-block"><h3>{esc(section_label(doc, kind))}</h3>{body}</div>'
 
     fonts = []
     for weight, name in ((400, "Regular"), (700, "Bold")):
         data = base64.b64encode((ASSETS_DIR / "fonts" / f"Vazirmatn-{name}.ttf").read_bytes()).decode("ascii")
         fonts.append(f"@font-face{{font-family:Vazirmatn;src:url(data:font/ttf;base64,{data}) format('truetype');font-weight:{weight};font-display:swap}}")
     person = doc["personal"]
-    sections = "".join(section_html(k) for k in theme["section_order"] if layout != "sidebar" or k not in panel_kinds)
+    ordered = visible_sections(doc, theme)
+    sections = "".join(section_html(k) for k in ordered if layout != "sidebar" or k not in panel_kinds)
 
     common_css = """
 *{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#172033;font:15px/1.95 Vazirmatn,sans-serif}
@@ -102,7 +106,7 @@ article{break-inside:avoid}.skills{display:flex;flex-wrap:wrap;gap:8px;list-styl
                  + photo_html(120)
                  + ('<div class="panel-block"><h3>راه‌های ارتباطی</h3>'
                     + "".join(f"<p dir='auto'>{esc(v)}</p>" for v in contact_items) + "</div>" if contact_items else "")
-                 + "".join(panel_section(k) for k in panel_kinds)
+                 + "".join(panel_section(k) for k in ordered if k in panel_kinds)
                  + '</aside>')
         header = f'<div class="intro"><h1 dir="auto">{esc(person["full_name"])}</h1>{para(person["headline"], "headline")}</div>'
         body_html = (f'<main class="sidebar-layout">{panel}<div class="content">{header}' + sections + '</div></main>')

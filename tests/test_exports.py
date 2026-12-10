@@ -111,3 +111,27 @@ def test_html_embeds_photo_but_compact_template_omits_it():
     assert photo.encode() in html_bytes(doc)
     doc["template"] = "ats"
     assert photo.encode() not in html_bytes(doc)
+
+
+def test_presentation_settings_apply_to_html_docx_and_pdf():
+    import zipfile
+    doc = sample_resume()
+    order = list(reversed(templates()[doc["template"]]["section_order"]))
+    doc["presentation"] = {
+        "section_order": order,
+        "hidden_sections": ["skills"],
+        "section_titles": {"summary": "خلاصهٔ تخصصی"},
+        "accent": "#2563EB",
+    }
+    html = html_bytes(doc).decode("utf-8")
+    assert "#2563EB" in html
+    assert "خلاصهٔ تخصصی" in html
+    assert "<h2>مهارت‌ها</h2>" not in html
+    assert html.index("فعالیت‌های داوطلبانه") < html.index("خلاصهٔ تخصصی")
+    generated = pdf_bytes(doc)
+    assert generated.startswith(b"%PDF")
+    with zipfile.ZipFile(BytesIO(docx_bytes(doc))) as archive:
+        xml = archive.read("word/document.xml").decode()
+    assert "خلاصهٔ تخصصی" in xml
+    assert "مهارت‌ها" not in xml
+    assert "2563EB" in xml

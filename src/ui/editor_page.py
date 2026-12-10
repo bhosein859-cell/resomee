@@ -9,6 +9,7 @@ from PIL import Image, ImageOps
 
 from logic.resume_engine import EMAIL, templates, validate_resume
 from logic.offline_ai import OfflineAssistant
+from logic.sections import LABELS
 from ui.theme import action, card, title, MUTED
 
 RECORD_SCHEMAS = {
@@ -25,10 +26,19 @@ RECORD_SCHEMAS = {
     "languages": [("name", "زبان *"), ("level", "سطح تسلط (مادری / A1–C2 / پیشرفته)")],
     "links": [("label", "عنوان (مثلاً لینکدین)"), ("url", "نشانی کامل (https://...)")],
     "awards": [("title", "عنوان جایزه / افتخار *"), ("period", "سال / تاریخ")],
+    "volunteering": [("role", "نقش داوطلبانه *"), ("organization", "سازمان / انجمن"), ("period", "بازهٔ زمانی"), ("description", "مسئولیت و اثر واقعی", True)],
+    "publications": [("title", "عنوان مقاله / اثر *"), ("publication", "ژورنال / کنفرانس / ناشر"), ("period", "سال انتشار"), ("link", "لینک مقاله")],
+    "references": [("name", "نام معرف *"), ("role", "سمت معرف"), ("organization", "سازمان"), ("email", "ایمیل معرف"), ("phone", "تلفن معرف")],
+}
+COLOR_PRESETS = {
+    "آبی حرفه‌ای": "#2563EB", "سرمه‌ای": "#1E3A8A", "سبزآبی": "#0F766E", "سبز جنگلی": "#166534",
+    "بنفش": "#7C3AED", "زرشکی": "#9F1239", "قرمز آجری": "#B91C1C", "نارنجی": "#C2410C",
+    "کهربایی": "#B45309", "ذغالی": "#374151", "فیروزه‌ای": "#0E7490", "صورتی تیره": "#BE185D",
 }
 RECORD_NEW_BUTTON = {
     "education": "افزودن تحصیلات", "experience": "افزودن تجربه یا پروژهٔ شغلی", "projects": "افزودن پروژه",
     "certifications": "افزودن گواهی / دوره", "languages": "افزودن زبان", "links": "افزودن لینک", "awards": "افزودن جایزه",
+    "volunteering": "افزودن فعالیت داوطلبانه", "publications": "افزودن مقاله / انتشار", "references": "افزودن معرف",
 }
 
 
@@ -46,6 +56,11 @@ class EditorPage:
     def __init__(self, app, document):
         self.app = app
         self.document = deepcopy(document)
+        self.presentation = deepcopy(document.get("presentation", {}))
+        default_order = templates()[document["template"]]["section_order"]
+        self.section_order = list(self.presentation.get("section_order") or default_order)
+        self.hidden_sections = set(self.presentation.get("hidden_sections", []))
+        self.section_title_fields = {}
         self.photo_data = document.get("photo")
         self.personal = {}
         self.records = {kind: [] for kind in RECORD_SCHEMAS}
@@ -55,6 +70,11 @@ class EditorPage:
         self.template = ft.Dropdown(label="قالب خروجی", value=document["template"],
                                    options=[ft.DropdownOption(key=k, text=v["name"]) for k, v in templates().items()],
                                    on_select=app.mark_dirty, col={"xs": 12, "md": 6})
+        current_accent = self.presentation.get("accent", "")
+        self.accent_field = self.field("رنگ سفارشی HEX (نمونه: #2563EB؛ خالی = رنگ قالب)", current_accent, limit=7)
+        self.palette = ft.Dropdown(label="۱۲ رنگ آماده", value=current_accent if current_accent in COLOR_PRESETS.values() else None,
+                                   options=[ft.DropdownOption(key=color, text=f"{name}  {color}") for name, color in COLOR_PRESETS.items()],
+                                   on_select=self.select_palette, col={"xs": 12, "md": 6})
         labels = {"full_name": "نام و نام خانوادگی *", "headline": "عنوان حرفه‌ای / هدف شغلی",
                   "email": "ایمیل", "phone": "تلفن", "city": "شهر", "summary": "دربارهٔ من"}
         for key, label in labels.items():
@@ -69,7 +89,7 @@ class EditorPage:
         for kind in RECORD_SCHEMAS:
             for item in document.get(kind, []):
                 self.add_record(kind, item, dirty=False)
-        self.status = ft.Text("تغییرات با دکمهٔ ذخیره ثبت می‌شوند.", size=11, color=MUTED)
+        self.status = ft.Text("ویرایش‌ها پس از مکث کوتاه به‌طور خودکار در همین دستگاه ذخیره می‌شوند.", size=11, color=MUTED)
         self.control = self.build()
 
     def field(self, label, value="", multi=False, limit=250, col=None):
@@ -79,6 +99,46 @@ class EditorPage:
                             border_color="#64748B", focused_border_color="#3B82F6",
                             on_change=self.app.mark_dirty,
                             col=col or {"xs": 12, "md": 12 if multi else 6})
+
+    def select_palette(self, e):
+        self.accent_field.value = e.control.value or ""
+        self.app.mark_dirty()
+        self.app.page.update()
+
+    def _layout_controls(self):
+        self.layout_host = ft.Column(spacing=8)
+        self.section_title_fields = {}
+        for kind in self.section_order:
+            title_field = self.field(f"عنوان دلخواه برای {LABELS[kind]}",
+                                     self.presentation.get("section_titles", {}).get(kind, ""), limit=80)
+            self.section_title_fields[kind] = title_field
+
+            def toggle(e, section=kind):
+                if e.control.value:
+                    self.hidden_sections.discard(section)
+                else:
+                    self.hidden_sections.add(section)
+                self.app.mark_dirty()
+
+            switch = ft.Switch(label="نمایش", value=kind not in self.hidden_sections, on_change=toggle)
+            def move(delta, section=kind):
+                old = self.section_order.index(section)
+                new = max(0, min(len(self.section_order) - 1, old + delta))
+                if new == old:
+                    return
+                self.section_order.insert(new, self.section_order.pop(old))
+                self.layout_host.controls.insert(new, self.layout_host.controls.pop(old))
+                self.app.mark_dirty()
+                self.app.page.update()
+
+            self.layout_host.controls.append(card(ft.Row([
+                ft.Column([ft.Text(LABELS[kind], font_family="VazirmatnBold"), title_field], expand=True),
+                switch,
+                ft.Column([ft.IconButton(ft.Icons.ARROW_UPWARD, tooltip="بخش بالاتر", on_click=lambda e, f=move: f(-1)),
+                           ft.IconButton(ft.Icons.ARROW_DOWNWARD, tooltip="بخش پایین‌تر", on_click=lambda e, f=move: f(1))], spacing=0),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=12))
+        self.layout_host.controls = [self.layout_host.controls[self.section_order.index(k)] for k in self.section_order]
+        return self.layout_host
 
     # -- photo -------------------------------------------------------------
     def _photo_visual(self):
@@ -139,7 +199,7 @@ class EditorPage:
             record[key] = self.field(label, item.get(key, ""), multi=multi,
                                      limit=8000 if multi else 250,
                                      col={"xs": 12, "md": 12} if full else {"xs": 12, "md": 6})
-            if key in ("url", "link"):
+            if key in ("url", "link", "email", "phone"):
                 record[key].rtl = False
 
         def remove(e, record=record, kind=kind):
@@ -148,8 +208,25 @@ class EditorPage:
             self.app.mark_dirty()
             self.app.page.update()
 
-        buttons = [action("حذف این مورد", remove, ft.Icons.REMOVE_CIRCLE_OUTLINE)]
+        def move(delta, record=record, kind=kind):
+            items = self.records[kind]
+            old_index = items.index(record)
+            new_index = max(0, min(len(items) - 1, old_index + delta))
+            if new_index == old_index:
+                return
+            items.insert(new_index, items.pop(old_index))
+            widgets = self.hosts[kind].controls
+            widgets.insert(new_index, widgets.pop(old_index))
+            self.app.mark_dirty()
+            self.app.page.update()
+
+        buttons = [
+            ft.IconButton(icon=ft.Icons.ARROW_UPWARD, tooltip="انتقال به مورد جدیدتر / بالاتر", on_click=lambda e: move(-1)),
+            ft.IconButton(icon=ft.Icons.ARROW_DOWNWARD, tooltip="انتقال به مورد قدیمی‌تر / پایین‌تر", on_click=lambda e: move(1)),
+            action("حذف این مورد", remove, ft.Icons.REMOVE_CIRCLE_OUTLINE),
+        ]
         if kind == "experience":
+            buttons.insert(0, action("افعال کنشی", lambda e: self.suggest_verbs(record["description"]), ft.Icons.BOLT_OUTLINED))
             buttons.insert(0, action("پیشنهاد آفلاین", lambda e: self.suggest_experience(record["description"]), ft.Icons.AUTO_FIX_HIGH))
         container = card(ft.Column([
             ft.ResponsiveRow(list(record.values()), run_spacing=14),
@@ -160,6 +237,28 @@ class EditorPage:
         if dirty:
             self.app.mark_dirty()
             self.app.page.update()
+
+    def show_snippets(self, field, choices, heading, append=False):
+        def apply(text):
+            current = (field.value or "").strip()
+            field.value = (text + " " + current) if append and current else text
+            self.app.page.pop_dialog()
+            self.app.mark_dirty()
+            self.app.page.update()
+        self.app.page.show_dialog(ft.AlertDialog(
+            title=title(heading, 17),
+            content=ft.Container(width=560, content=ft.Column([
+                ft.Text("نمونه‌ها آفلاین و عمومی‌اند؛ متن داخل [کروشه] را با واقعیت خودتان جایگزین کنید. هیچ ادعایی خودکار به رزومه افزوده نمی‌شود.", color=MUTED, size=12),
+                *[card(ft.Column([ft.Text(choice), action("استفاده / افزودن", lambda e, text=choice: apply(text))]), padding=12) for choice in choices],
+            ], tight=True, scroll=ft.ScrollMode.AUTO)),
+            actions=[ft.TextButton("بستن", on_click=lambda e: self.app.page.pop_dialog())]))
+
+    def suggest_summary(self, e):
+        self.show_snippets(self.personal["summary"], self.assistant.SUMMARY_SAMPLES,
+                           "نمونه‌جمله‌های خلاصهٔ حرفه‌ای")
+
+    def suggest_verbs(self, field):
+        self.show_snippets(field, self.assistant.POWER_VERBS, "افعال کنشی آفلاین", append=True)
 
     def suggest_experience(self, field):
         choices = self.assistant.suggest_improvement(field.value or "", "experience")
@@ -207,6 +306,10 @@ class EditorPage:
         self.personal["full_name"].error = None if (self.personal["full_name"].value or "").strip() else "نام الزامی است."
         doc = deepcopy(self.document)
         update = {"title": self.title_field.value or "", "template": self.template.value, "photo": self.photo_data,
+                  "presentation": {"section_order": list(self.section_order),
+                                   "hidden_sections": sorted(self.hidden_sections),
+                                   "section_titles": {k: f.value.strip() for k, f in self.section_title_fields.items() if (f.value or "").strip()},
+                                   "accent": self.accent_field.value or ""},
                   "personal": {k: f.value or "" for k, f in self.personal.items()},
                   "skills": _split_list(self.skills_field.value), "interests": _split_list(self.interests_field.value)}
         for kind, records in self.records.items():
@@ -219,7 +322,8 @@ class EditorPage:
             pane([ft.Text("اطلاعات اصلی رزومه؛ نام و عنوان داخلی الزامی‌اند.", color=MUTED),
                   ft.ResponsiveRow([self.title_field, self.template], run_spacing=14),
                   self._photo_section(),
-                  ft.ResponsiveRow(list(self.personal.values()), run_spacing=14)]),
+                  ft.ResponsiveRow(list(self.personal.values()), run_spacing=14),
+                  action("نمونهٔ آفلاین برای خلاصهٔ حرفه‌ای", self.suggest_summary, ft.Icons.LIGHTBULB_OUTLINE)]),
             self._record_pane("تحصیلات مرتبط، دروس تخصصی و پروژه‌های دانشگاهی را ثبت کنید.", ["education"]),
             self._record_pane("تجربهٔ کارآموزی، فعالیت انجمن و پروژهٔ درسی هم ارزشمند هستند؛ پروژه‌ها را جدا ثبت کنید.", ["experience", "projects"]),
             pane([self.skills_field,
@@ -228,9 +332,13 @@ class EditorPage:
                   self.interests_field]),
             self._record_pane("گواهی‌ها، دوره‌ها و زبان‌ها را ثبت کنید.", ["certifications", "languages"]),
             self._record_pane("لینک پروفایل حرفه‌ای (لینکدین، گیت‌هاب) و جوایز و افتخارات خود را ثبت کنید.", ["links", "awards"]),
+            self._record_pane("فعالیت‌های اجتماعی و مقالات/انتشارات مرتبط را اضافه کنید.", ["volunteering", "publications"]),
+            self._record_pane("اطلاعات معرف را فقط با رضایت ایشان وارد کنید؛ در صورت نیاز می‌توانید عبارت «در صورت درخواست ارائه می‌شود» را به‌عنوان یک معرف ثبت کنید.", ["references"]),
+            pane([ft.Text("ترتیب، نمایش و عنوان بخش‌های خروجی PDF / HTML / Word را شخصی‌سازی کنید. اطلاعات پنهان‌شده در رزومه باقی می‌مانند.", color=MUTED),
+                  ft.ResponsiveRow([self.palette, self.accent_field], run_spacing=12), self._layout_controls()]),
         ]
-        tabs = ft.Tabs(length=6, expand=True, content=ft.Column([
-            ft.TabBar(tabs=[ft.Tab(label=s) for s in ("شخصی", "تحصیلی", "شغلی و پروژه", "مهارت‌ها و علایق", "گواهی و زبان", "لینک‌ها و افتخارات")], scrollable=True),
+        tabs = ft.Tabs(length=9, expand=True, content=ft.Column([
+            ft.TabBar(tabs=[ft.Tab(label=s) for s in ("شخصی", "تحصیلی", "شغلی و پروژه", "مهارت‌ها و علایق", "گواهی و زبان", "لینک‌ها و افتخارات", "داوطلبانه و مقالات", "معرف‌ها", "چیدمان و رنگ")], scrollable=True),
             ft.TabBarView(controls=panes, expand=True),
         ], expand=True))
         return ft.Container(padding=ft.Padding(24, 8, 24, 8), expand=True, content=ft.Column([

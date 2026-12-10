@@ -95,3 +95,35 @@ def test_duplicate_creates_independent_copy(tmp_path):
     copy_doc["title"] = "ویرایش‌شده"
     db.save(copy_doc)
     assert db.get(saved["id"])["title"] == saved["title"]
+
+
+def test_presentation_settings_persist_across_restart(tmp_path):
+    db = Database(tmp_path / "resume.db")
+    doc = sample_resume()
+    doc["presentation"] = {"section_order": ["summary", "skills"],
+                           "hidden_sections": ["skills"],
+                           "section_titles": {"summary": "پروفایل"}, "accent": "#0F766E"}
+    saved = db.save(doc)
+    reopened = Database(tmp_path / "resume.db")
+    assert reopened.get(saved["id"])["presentation"] == doc["presentation"]
+
+
+def test_database_migrates_v2_layout_settings_column(tmp_path):
+    import json
+    path = tmp_path / "v2.db"
+    with sqlite3.connect(path) as c:
+        c.executescript("""
+            CREATE TABLE resumes (id TEXT PRIMARY KEY, title TEXT NOT NULL, personal TEXT NOT NULL,
+                template TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, photo TEXT);
+            CREATE TABLE sections (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL, position INTEGER NOT NULL, content TEXT NOT NULL,
+                UNIQUE(resume_id, kind, position));
+            PRAGMA user_version = 2;
+        """)
+        doc = sample_resume()
+        c.execute("INSERT INTO resumes VALUES ('v2',?,?,?,?,?,NULL)",
+                  (doc["title"], json.dumps(doc["personal"], ensure_ascii=False), doc["template"],
+                   "2025-01-01T00:00:00", "2025-01-01T00:00:00"))
+    db = Database(path)
+    assert db.get("v2")["presentation"] == {}

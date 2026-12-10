@@ -20,16 +20,19 @@ from reportlab.lib.colors import HexColor, white
 from reportlab.lib.utils import ImageReader
 from config import ASSETS_DIR
 from logic.resume_engine import PHOTO_PREFIX, templates, validate_resume
-from logic.sections import LABELS
+from logic.sections import LABELS, effective_theme, section_label, visible_sections
 
 _FONT_LOCK = threading.Lock()
 # Old python-bidi does not support Unicode bidi isolates; ignore presentation controls.
 _BIDI_CONTROLS = dict.fromkeys(map(ord, "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"), None)
 _PERSIAN_RE = re.compile(r"[\u0600-\u06ff\ufb50-\ufeff]")
 
-TITLE_FIELD = {"education": "degree", "experience": "role", "projects": "name", "certifications": "title", "awards": "title"}
+TITLE_FIELD = {"education": "degree", "experience": "role", "projects": "name", "certifications": "title", "awards": "title",
+               "volunteering": "role", "publications": "title", "references": "name"}
 SUB_FIELDS = {"education": ("institution", "period"), "experience": ("organization", "period"),
-              "certifications": ("issuer", "period"), "awards": ("period",)}
+              "certifications": ("issuer", "period"), "awards": ("period",),
+              "volunteering": ("organization", "period"), "publications": ("publication", "period"),
+              "references": ("role", "organization", "email", "phone")}
 
 
 def register_fonts():
@@ -174,7 +177,7 @@ class Flow:
         data = doc["personal"]["summary"] if kind == "summary" else doc[kind]
         if not data:
             return
-        self.heading(c, LABELS[kind])
+        self.heading(c, section_label(doc, kind))
         if kind == "summary":
             self.paragraph(c, data)
         elif kind in ("skills", "interests"):
@@ -190,7 +193,7 @@ class Flow:
                     title = item[TITLE_FIELD[kind]]
                     sub = "  |  ".join(filter(None, (item[f] for f in SUB_FIELDS.get(kind, ()))))
                     self.entry(c, title, sub, item.get("description", ""))
-                    if kind == "projects" and item.get("link"):
+                    if kind in ("projects", "publications") and item.get("link"):
                         self.paragraph(c, item["link"], 8.5, color="#1D4ED8", spacing=2)
 
 
@@ -268,7 +271,7 @@ def _render_single_column(doc, theme, layout):
     contact_items = [doc["personal"][k] for k in ("email", "phone", "city") if doc["personal"][k]]
     if contact_items:
         flow.paragraph(c, "   ·   ".join(contact_items), 9, color="#111111" if flow.compact else "#475569", spacing=6)
-    for kind in theme["section_order"]:
+    for kind in visible_sections(doc, theme):
         flow.render_section(c, kind)
     flow.footer(c)
     c.save()
@@ -330,13 +333,14 @@ def _render_sidebar(doc, theme):
     for k in ("email", "phone", "city"):
         if doc["personal"][k]:
             panel_text(doc["personal"][k], 8.5, color="#FFFFFF", spacing=1)
-    panel_groups = (("skills", "مهارت‌ها"), ("languages", "زبان‌ها"), ("certifications", "گواهی‌ها"),
-                    ("interests", "علایق"), ("links", "لینک‌ها"))
-    for kind, label_text in panel_groups:
+    panel_kinds = ("skills", "languages", "certifications", "interests", "links")
+    for kind in visible_sections(doc, theme):
+        if kind not in panel_kinds:
+            continue
         data = doc[kind]
         if not data:
             continue
-        panel_heading(label_text)
+        panel_heading(section_label(doc, kind))
         if kind in ("skills", "interests"):
             panel_text("   •  ".join(data), 8.5, color="#FFFFFF", spacing=2)
         elif kind == "languages":
@@ -356,8 +360,7 @@ def _render_sidebar(doc, theme):
     flow.y = flow.height - 46
     flow.paragraph(c, doc["personal"]["full_name"], 20, True, accent, spacing=2)
     flow.paragraph(c, doc["personal"]["headline"], 10.5, True, "#334155", spacing=8)
-    panel_kinds = ("skills", "languages", "certifications", "interests", "links")
-    for kind in theme["section_order"]:
+    for kind in visible_sections(doc, theme):
         if kind in panel_kinds:
             continue
         flow.render_section(c, kind)
@@ -369,7 +372,7 @@ def _render_sidebar(doc, theme):
 def pdf_bytes(document):
     doc = validate_resume(document)
     register_fonts()
-    theme = templates()[doc["template"]]
+    theme = effective_theme(doc, templates()[doc["template"]])
     layout = theme.get("layout", "banner")
     if layout == "sidebar":
         return _render_sidebar(doc, theme)
