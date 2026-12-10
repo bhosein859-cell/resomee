@@ -1,6 +1,8 @@
 from copy import deepcopy
+import base64
 import json
 import pytest
+from config import MAX_BACKUP_BYTES
 from logic.resume_engine import (blank_resume, sample_resume, validate_resume, export_json, import_json, templates)
 from logic.offline_ai import OfflineAssistant
 
@@ -8,7 +10,7 @@ from logic.offline_ai import OfflineAssistant
 def test_sample_and_templates():
     doc = validate_resume(sample_resume())
     assert doc["personal"]["full_name"]
-    assert len(templates()) == 2
+    assert len(templates()) == 7
 
 
 def test_blank_needs_name():
@@ -43,7 +45,7 @@ def test_bad_backups(payload):
 
 def test_backup_size():
     with pytest.raises(ValueError):
-        import_json(b"x" * (2 * 1024 * 1024 + 1))
+        import_json(b"x" * (MAX_BACKUP_BYTES + 1))
 
 
 def test_import_cannot_overwrite():
@@ -77,3 +79,45 @@ def test_empty_assistant():
     assert OfflineAssistant().suggest_improvement("", "experience") == []
     with pytest.raises(ValueError):
         OfflineAssistant().suggest_improvement("x", "anything")
+
+
+def test_legacy_backup_without_new_sections_imports():
+    legacy = {"title": "رزومهٔ قدیمی", "template": "classic",
+              "personal": {"full_name": "علی رضایی", "headline": "", "email": "a@b.co", "phone": "", "city": "مشهد", "summary": ""},
+              "education": [{"degree": "کارشناسی", "institution": "دانشگاه", "period": "۱۳۹۸", "description": ""}],
+              "experience": [], "skills": ["Excel"]}
+    payload = {"schema_version": 1, "resume": legacy}
+    doc = import_json(json.dumps(payload).encode())
+    assert doc["projects"] == [] and doc["languages"] == [] and doc["interests"] == [] and doc["photo"] is None
+    assert doc["skills"] == ["Excel"]
+
+
+def test_photo_roundtrip():
+    import base64, io
+    from PIL import Image
+    img = Image.new("RGB", (300, 400), (10, 20, 30))
+    buf = io.BytesIO(); img.save(buf, "JPEG")
+    doc = sample_resume()
+    doc["photo"] = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    payload = export_json(doc)
+    again = import_json(payload)
+    assert again["photo"] == doc["photo"]
+
+
+def test_photo_rejects_garbage_and_wrong_mime():
+    doc = sample_resume()
+    doc["photo"] = "data:image/png;base64,iVBORw0KGgo="
+    with pytest.raises(ValueError):
+        validate_resume(doc)
+    doc["photo"] = "data:image/jpeg;base64," + base64.b64encode(b"not a real jpeg").decode()
+    with pytest.raises(ValueError):
+        validate_resume(doc)
+
+
+def test_link_gets_https_scheme_and_rejects_garbage():
+    doc = sample_resume()
+    doc["links"] = [{"label": "لینکدین", "url": "linkedin.com/in/example"}]
+    assert validate_resume(doc)["links"][0]["url"] == "https://linkedin.com/in/example"
+    doc["links"] = [{"label": "بد", "url": "javascript:alert(1)"}]
+    with pytest.raises(ValueError):
+        validate_resume(doc)

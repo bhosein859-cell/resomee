@@ -1,4 +1,8 @@
-"""SQLite repository: short-lived connections, atomic saves, FK cascade."""
+"""SQLite repository: short-lived connections, atomic saves, FK cascade.
+
+Schema migration v1 -> v2: adds resumes.photo and widens the sections kind
+constraint to all resume sections. Existing user data is preserved.
+"""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
@@ -6,7 +10,9 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
-from logic.resume_engine import validate_resume
+from logic.resume_engine import LIST_FIELDS, RECORD_SECTIONS, validate_resume
+
+ALL_KINDS = RECORD_SECTIONS + LIST_FIELDS
 
 
 class Database:
@@ -15,23 +21,47 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version > 1:
+            if version > 2:
                 raise RuntimeError("نسخهٔ پایگاه داده جدیدتر از برنامه است؛ برنامه را ارتقا دهید.")
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS resumes (
                     id TEXT PRIMARY KEY, title TEXT NOT NULL,
                     personal TEXT NOT NULL, template TEXT NOT NULL,
-                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    photo TEXT
                 );
                 CREATE TABLE IF NOT EXISTS sections (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
-                    kind TEXT NOT NULL CHECK(kind IN ('education','experience','skills')),
+                    kind TEXT NOT NULL,
                     position INTEGER NOT NULL, content TEXT NOT NULL,
                     UNIQUE(resume_id, kind, position)
                 );
                 CREATE INDEX IF NOT EXISTS idx_sections_resume ON sections(resume_id);
-                PRAGMA user_version = 1;
+            """)
+            if version <= 1:
+                self._migrate_v1_to_v2(conn)
+            conn.execute("PRAGMA user_version = 2")
+
+    def _migrate_v1_to_v2(self, conn):
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(resumes)")]
+        if "photo" not in columns:
+            conn.execute("ALTER TABLE resumes ADD COLUMN photo TEXT")
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='sections'").fetchone()
+        if row and row[0] and "CHECK" in row[0].upper():
+            conn.executescript("""
+                CREATE TABLE sections_v2 (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL,
+                    position INTEGER NOT NULL, content TEXT NOT NULL,
+                    UNIQUE(resume_id, kind, position)
+                );
+                INSERT OR IGNORE INTO sections_v2(resume_id, kind, position, content)
+                    SELECT resume_id, kind, position, content FROM sections;
+                DROP TABLE sections;
+                ALTER TABLE sections_v2 RENAME TO sections;
+                CREATE INDEX IF NOT EXISTS idx_sections_resume ON sections(resume_id);
             """)
 
     @contextmanager
@@ -52,13 +82,15 @@ class Database:
         with self.connection() as conn:
             existing = conn.execute("SELECT created_at FROM resumes WHERE id=?", (rid,)).fetchone()
             created = existing[0] if existing else now
-            conn.execute("""INSERT INTO resumes VALUES (?, ?, ?, ?, ?, ?)
+            conn.execute("""INSERT INTO resumes(id, title, personal, template, created_at, updated_at, photo)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET title=excluded.title,
-                personal=excluded.personal, template=excluded.template, updated_at=excluded.updated_at
+                personal=excluded.personal, template=excluded.template,
+                updated_at=excluded.updated_at, photo=excluded.photo
             """, (rid, doc["title"], json.dumps(doc["personal"], ensure_ascii=False),
-                  doc["template"], created, now))
+                  doc["template"], created, now, doc["photo"]))
             conn.execute("DELETE FROM sections WHERE resume_id=?", (rid,))
-            for kind in ("education", "experience", "skills"):
+            for kind in ALL_KINDS:
                 for pos, item in enumerate(doc[kind]):
                     conn.execute("INSERT INTO sections(resume_id,kind,position,content) VALUES(?,?,?,?)",
                                  (rid, kind, pos, json.dumps(item, ensure_ascii=False)))
@@ -71,7 +103,7 @@ class Database:
                 raise KeyError("رزومه پیدا نشد.")
             doc = dict(row)
             doc["personal"] = json.loads(doc["personal"])
-            for kind in ("education", "experience", "skills"):
+            for kind in ALL_KINDS:
                 doc[kind] = [json.loads(r[0]) for r in conn.execute(
                     "SELECT content FROM sections WHERE resume_id=? AND kind=? ORDER BY position", (rid, kind))]
             return doc
@@ -84,3 +116,11 @@ class Database:
     def delete(self, rid):
         with self.connection() as conn:
             conn.execute("DELETE FROM resumes WHERE id=?", (rid,))
+
+    def duplicate(self, rid, title_suffix=" (کپی)"):
+        source = self.get(rid)
+        doc = {key: source[key] for key in
+               ("title", "template", "photo", "personal", *ALL_KINDS)}
+        doc["title"] = (source["title"] + title_suffix)[:150]
+        doc["id"] = None
+        return self.save(doc)

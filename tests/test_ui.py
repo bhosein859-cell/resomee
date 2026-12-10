@@ -94,3 +94,22 @@ def test_welcome_page_shows_creator_and_enters_home(tmp_path, monkeypatch):
     entry_texts = "\n".join(collect_texts(entry_page.controls[0]))
     assert "حسین بختیاری" in entry_texts
     assert "خوش آمدید" in entry_texts
+
+
+def test_editor_photo_roundtrip_through_collect_and_db(tmp_path):
+    import base64
+    from io import BytesIO
+    from PIL import Image
+    img = Image.new("RGB", (256, 256), (30, 90, 160))
+    buf = BytesIO(); img.save(buf, "JPEG")
+    photo_url = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.new_resume()
+    app.editor.personal["full_name"].value = "حسین بختیاری"
+    app.editor.photo_data = photo_url
+    doc = app.editor.collect()
+    assert doc["photo"] == photo_url
+    saved = app.db.save(doc)
+    assert app.db.get(saved["id"])["photo"] == photo_url

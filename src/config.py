@@ -4,11 +4,12 @@ import sys
 
 APP_NAME = "ResumeForge"
 CREATOR_NAME = "حسین بختیاری"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PRIMARY = "#3B82F6"
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
-MAX_BACKUP_BYTES = 2 * 1024 * 1024
+MAX_BACKUP_BYTES = 8 * 1024 * 1024
+MAX_PHOTO_BYTES = 2 * 1024 * 1024
 
 
 def default_data_dir():

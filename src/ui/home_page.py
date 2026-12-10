@@ -13,6 +13,7 @@ def build_home(app):
             ft.Text("آخرین ذخیره (UTC): " + row["updated_at"][:16].replace("T", " "), size=11, color=MUTED),
             ft.Row([
                 action("ویرایش", lambda e, r=rid: app.open_resume(r), ft.Icons.EDIT_OUTLINED),
+                action("تکثیر", lambda e, r=rid: app.duplicate_resume(r), ft.Icons.CONTENT_COPY_OUTLINED),
                 action("حذف", lambda e, r=rid: app.confirm_delete(r), ft.Icons.DELETE_OUTLINE),
             ], wrap=True),
         ], spacing=16), col={"xs": 12, "md": 6, "lg": 4}))

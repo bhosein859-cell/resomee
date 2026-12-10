@@ -1,16 +1,18 @@
 from io import BytesIO
 from pypdf import PdfReader
 from reportlab.pdfbase import pdfmetrics
-from logic.resume_engine import sample_resume
+from logic.resume_engine import sample_resume, templates
 from logic.pdf_generator import pdf_bytes, register_fonts, wrap_lines, generate_pdf
 from logic.html_generator import html_bytes
+from logic.docx_generator import docx_bytes
+from logic.ats import ats_report
 
 
 def test_pdf_valid_and_fonts_embedded(tmp_path):
     data = pdf_bytes(sample_resume())
     assert data.startswith(b"%PDF")
     reader = PdfReader(BytesIO(data))
-    assert len(reader.pages) == 1
+    assert len(reader.pages) >= 1
     descriptors = []
     for font in reader.pages[0]["/Resources"]["/Font"].values():
         obj = font.get_object()
@@ -49,13 +51,63 @@ def test_html_self_contained():
     html = html_bytes(sample_resume()).decode()
     assert html.count("data:font/ttf;base64,") == 2
     assert '<html lang="fa" dir="rtl">' in html
-    assert "<script" not in html and 'href="http' not in html
+    assert "<script" not in html and "javascript:" not in html.lower()
     assert "Content-Security-Policy" in html
 
 
-def test_all_templates_export():
-    for template in ("classic", "operations"):
+def test_all_templates_export_pdf_html_docx():
+    import io as _io
+    import zipfile
+    from xml.etree import ElementTree as ET
+    for template in templates():
         doc = sample_resume()
         doc["template"] = template
-        assert pdf_bytes(doc)
-        assert html_bytes(doc)
+        pdf = pdf_bytes(doc)
+        html = html_bytes(doc)
+        docx = docx_bytes(doc)
+        assert pdf.startswith(b"%PDF")
+        assert b"<html" in html
+        assert docx[:2] == b"PK"
+        with zipfile.ZipFile(_io.BytesIO(docx)) as archive:
+            for name in archive.namelist():
+                if name.endswith((".xml", ".rels")):
+                    ET.fromstring(archive.read(name))
+            document_xml = archive.read("word/document.xml").decode()
+        assert "سارا احمدی" in document_xml
+
+
+def test_docx_with_photo_embeds_media():
+    import base64, io as _io
+    import zipfile
+    from PIL import Image
+    img = Image.new("RGB", (120, 160), (1, 2, 3))
+    buf = _io.BytesIO(); img.save(buf, "JPEG")
+    doc = sample_resume()
+    doc["photo"] = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    with zipfile.ZipFile(_io.BytesIO(docx_bytes(doc))) as archive:
+        assert any(name.startswith("word/media/") for name in archive.namelist())
+
+
+def test_ats_report_rewards_complete_sample():
+    report = ats_report(sample_resume())
+    assert report["score"] >= 70
+    assert report["grade"] in ("خوب", "عالی")
+    blank = sample_resume()
+    for key in ("experience", "projects", "education", "certifications", "languages", "links", "awards", "skills", "interests"):
+        blank[key] = []
+    blank["personal"] = {"full_name": "", "headline": "", "email": "", "phone": "", "city": "", "summary": ""}
+    assert ats_report(blank)["score"] == 0
+
+
+def test_html_embeds_photo_but_compact_template_omits_it():
+    import base64, io
+    from PIL import Image
+    img = Image.new("RGB", (80, 100), (40, 90, 150))
+    buf = io.BytesIO(); img.save(buf, "JPEG")
+    photo = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+    doc = sample_resume()
+    doc["photo"] = photo
+    doc["template"] = "classic"
+    assert photo.encode() in html_bytes(doc)
+    doc["template"] = "ats"
+    assert photo.encode() not in html_bytes(doc)

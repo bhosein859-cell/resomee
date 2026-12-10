@@ -51,3 +51,47 @@ def test_future_db_rejected(tmp_path):
         c.execute("PRAGMA user_version=99")
     with pytest.raises(RuntimeError):
         Database(path)
+
+
+def test_v1_database_migrates_preserving_data(tmp_path):
+    import json as _json
+    path = tmp_path / "legacy.db"
+    with sqlite3.connect(path) as c:
+        c.executescript("""
+            CREATE TABLE resumes (id TEXT PRIMARY KEY, title TEXT NOT NULL,
+                personal TEXT NOT NULL, template TEXT NOT NULL,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+            CREATE TABLE sections (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                resume_id TEXT NOT NULL REFERENCES resumes(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL CHECK(kind IN ('education','experience','skills')),
+                position INTEGER NOT NULL, content TEXT NOT NULL,
+                UNIQUE(resume_id, kind, position));
+            PRAGMA user_version = 1;
+        """)
+        doc = sample_resume()
+        c.execute("INSERT INTO resumes VALUES ('legacy1',?,?,?,'2024-01-01T00:00:00','2024-01-01T00:00:00')",
+                  (doc["title"], _json.dumps(doc["personal"], ensure_ascii=False), doc["template"]))
+        for pos, skill in enumerate(doc["skills"]):
+            c.execute("INSERT INTO sections(resume_id,kind,position,content) VALUES('legacy1','skills',?,?)",
+                      (pos, _json.dumps(skill, ensure_ascii=False)))
+    db = Database(path)
+    migrated = db.get("legacy1")
+    assert migrated["title"] == doc["title"]
+    assert migrated["skills"] == doc["skills"]
+    assert migrated["photo"] is None and migrated["projects"] == []
+    # New sections persist after migration
+    migrated["projects"] = [{"name": "پروژهٔ جدید", "period": "۱۴۰۴", "link": "", "description": "شرح"}]
+    db.save(migrated)
+    assert db.get("legacy1")["projects"][0]["name"] == "پروژهٔ جدید"
+
+
+def test_duplicate_creates_independent_copy(tmp_path):
+    db = Database(tmp_path / "resume.db")
+    saved = db.save(sample_resume())
+    copy_doc = db.duplicate(saved["id"])
+    assert copy_doc["id"] != saved["id"]
+    assert copy_doc["title"].endswith("(کپی)")
+    assert copy_doc["skills"] == saved["skills"]
+    copy_doc["title"] = "ویرایش‌شده"
+    db.save(copy_doc)
+    assert db.get(saved["id"])["title"] == saved["title"]

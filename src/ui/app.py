@@ -7,6 +7,7 @@ from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
 from logic.resume_engine import blank_resume, sample_resume, import_json, export_json
 from logic.html_generator import html_bytes
 from logic.pdf_generator import pdf_bytes
+from logic.docx_generator import docx_bytes
 from ui.theme import title, MUTED
 from ui.welcome_page import build_welcome
 from ui.home_page import build_home
@@ -89,6 +90,15 @@ class ResumeForgeApp:
             content=ft.Text(message), actions=[ft.TextButton("انصراف", on_click=lambda e: self.page.pop_dialog()),
                                               ft.TextButton("تأیید", on_click=yes)]))
 
+    def duplicate_resume(self, rid):
+        try:
+            copy_doc = self.db.duplicate(rid)
+            self.edit(copy_doc)
+            self.notify("رزومه تکثیر شد؛ می‌توانید مستقل ویرایشش کنید.")
+        except Exception:
+            log.exception("Duplicate failed")
+            self.notify("تکثیر رزومه انجام نشد.", True)
+
     def confirm_delete(self, rid):
         def delete():
             try:
@@ -157,7 +167,7 @@ class ResumeForgeApp:
             return
         self.busy = True
         try:
-            producers = {"pdf": pdf_bytes, "html": html_bytes, "json": export_json}
+            producers = {"pdf": pdf_bytes, "docx": docx_bytes, "html": html_bytes, "json": export_json}
             payload = await asyncio.to_thread(producers[kind], doc)
             # Native system save dialog works offline. Android SAF needs src_bytes;
             # its returned location may be a content URI, not a Python file path.
