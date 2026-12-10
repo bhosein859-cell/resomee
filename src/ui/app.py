@@ -329,8 +329,14 @@ class ResumeForgeApp:
     def return_to_editor(self):
         self.mode = "editor"
         self.content.content = self.editor.control
-        self.page.floating_action_button = ft.FloatingActionButton(content=ft.Text("ذخیره"), icon=ft.Icons.SAVE_OUTLINED,
-                                                                  bgcolor="#3B82F6", foreground_color="#FFFFFF", on_click=self.save)
+        self.page.floating_action_button = ft.FloatingActionButton(
+            icon=ft.Icons.SAVE_OUTLINED,
+            tooltip="ذخیرهٔ رزومه",
+            mini=True,
+            bgcolor="#3B82F6",
+            foreground_color="#FFFFFF",
+            on_click=self.save,
+        )
         self.page.update()
 
     def save(self, e=None, quiet=False):

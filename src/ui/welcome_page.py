@@ -49,7 +49,7 @@ def build_welcome(app):
                     text_align=ft.TextAlign.CENTER,
                 ),
                 ft.Text(
-                    "ساخت حرفه‌ای رزومهٔ فارسی با ذخیرهٔ کاملاً محلی، بدون نیاز به اینترنت و با حفظ کامل حریم خصوصی شما.",
+                    "ساخت رزومهٔ فارسی با ذخیره‌سازی روی همین دستگاه؛ برنامه برای ساخت و ویرایش به اینترنت نیاز ندارد.",
                     size=14,
                     color=MUTED,
                     text_align=ft.TextAlign.CENTER,
@@ -89,14 +89,32 @@ def build_welcome(app):
                 ),
                 ft.Row(
                     [
-                        _feature_badge(ft.Icons.OFFLINE_BOLT_OUTLINED, "کاملاً آفلاین و سریع"),
+                        _feature_badge(ft.Icons.OFFLINE_BOLT_OUTLINED, "بدون نیاز به اینترنت"),
                         _feature_badge(ft.Icons.PICTURE_AS_PDF_OUTLINED, "خروجی PDF و HTML فارسی"),
-                        _feature_badge(ft.Icons.SHIELD_OUTLINED, "ذخیرهٔ امن روی دستگاه"),
+                        _feature_badge(ft.Icons.PHONE_ANDROID_OUTLINED, "اطلاعات روی همین دستگاه"),
                     ],
                     alignment=ft.MainAxisAlignment.CENTER,
                     wrap=True,
                     spacing=10,
                     run_spacing=10,
+                ),
+                ft.Container(
+                    padding=ft.Padding(16, 12, 16, 12),
+                    border_radius=12,
+                    bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                    content=ft.Row(
+                        [
+                            ft.Icon(ft.Icons.INFO_OUTLINE, color="#F59E0B", size=22),
+                            ft.Text(
+                                "نکتهٔ حریم خصوصی: پایگاه‌دادهٔ این نسخه رمزگذاری نشده است. از قفل دستگاه استفاده کنید؛ برای پشتیبان‌گیری یا انتقال، خروجی JSON بگیرید و آن را امن نگه دارید.",
+                                size=12,
+                                color=MUTED,
+                                expand=True,
+                            ),
+                        ],
+                        vertical_alignment=ft.CrossAxisAlignment.START,
+                        spacing=10,
+                    ),
                 ),
                 ft.Container(
                     padding=ft.Padding(0, 6, 0, 0),

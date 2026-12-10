@@ -29,6 +29,8 @@ def test_ui_construct_edit_save_preview(tmp_path):
     app.show_home()
     app.new_sample()
     assert app.dirty
+    assert page.floating_action_button.mini is True
+    assert page.floating_action_button.tooltip == "ذخیرهٔ رزومه"
     app.editor.add_record("education", {"degree": "دورهٔ کوتاه"})
     app.save()
     assert not app.dirty
@@ -78,6 +80,8 @@ def test_welcome_page_shows_creator_and_enters_home(tmp_path, monkeypatch):
     texts = "\n".join(collect_texts(app.content.content))
     assert "خوش آمدید" in texts
     assert "حسین بختیاری" in texts
+    assert "رمزگذاری نشده است" in texts
+    assert "قفل دستگاه" in texts
     app.show_home()
     assert app.mode == "home"
 
