@@ -11,7 +11,7 @@ import re
 from config import MAX_BACKUP_BYTES, MAX_PHOTO_BYTES, TEMPLATES_DIR
 
 PERSONAL_FIELDS = ("full_name", "headline", "email", "phone", "city", "summary")
-EDUCATION_FIELDS = ("degree", "institution", "period", "description")
+EDUCATION_FIELDS = ("degree", "institution", "field_of_study", "period", "gpa", "thesis", "description")
 EXPERIENCE_FIELDS = ("role", "organization", "period", "description")
 PROJECT_FIELDS = ("name", "period", "link", "description")
 CERTIFICATION_FIELDS = ("title", "issuer", "period")
@@ -159,10 +159,47 @@ def validate_resume(data):
                 raise ValueError("ساختار سوابق نامعتبر است.")
             clean = {}
             for f in fields:
-                limit = 8000 if f == "description" else 250
+                if f == "description":
+                    limit = 8000
+                elif kind == "education" and f in ("degree", "institution", "field_of_study", "period"):
+                    limit = 500
+                elif kind == "education" and f == "thesis":
+                    limit = 2000
+                elif kind == "education" and f == "gpa":
+                    limit = 120
+                else:
+                    limit = 250
                 clean[f] = normalize_url(item.get(f, ""), f) if f in ("url", "link") else _text(item.get(f, ""), f, limit)
-            if any(clean.values()):
-                if not next(iter(clean.values())):
+            if kind == "education":
+                courses = item.get("featured_courses", [])
+                if not isinstance(courses, list) or len(courses) > 50:
+                    raise ValueError("برای هر دورهٔ دانشگاهی حداکثر ۵۰ درس شاخص مجاز است.")
+                clean_courses = []
+                for course in courses:
+                    if not isinstance(course, dict):
+                        raise ValueError("ساختار درس شاخص نامعتبر است.")
+                    clean_course = {
+                        "name": _text(course.get("name", ""), "نام درس", 250),
+                        "grade": _text(course.get("grade", ""), "نمره / سطح ارزیابی", 120),
+                        "note": _text(course.get("note", ""), "توضیح درس", 2000),
+                    }
+                    if any(clean_course.values()):
+                        if not clean_course["name"]:
+                            raise ValueError("برای درس شاخص، نام درس را وارد کنید.")
+                        clean_courses.append(clean_course)
+                show_courses = item.get("show_courses", False)
+                if not isinstance(show_courses, bool):
+                    raise ValueError("وضعیت نمایش دروس شاخص نامعتبر است.")
+                clean["featured_courses"] = clean_courses
+                clean["show_courses"] = show_courses
+            has_values = any(clean.get(field) for field in fields)
+            if kind == "education":
+                has_values = has_values or bool(clean_courses) or show_courses
+            if has_values:
+                if kind == "education":
+                    if not any(clean.get(key) for key in ("institution", "degree", "field_of_study")):
+                        raise ValueError("برای ثبت تحصیلات، دانشگاه، مقطع یا رشته را وارد کنید.")
+                elif not clean.get(fields[0]):
                     raise ValueError("عنوان مورد را وارد کنید.")
                 doc[kind].append(clean)
     for kind in LIST_FIELDS:

@@ -57,6 +57,8 @@ def build_home(app):
                 action("بازیابی JSON", app.import_backup, ft.Icons.FILE_OPEN_OUTLINED),
                 action("ساخت نمونه", lambda e: app.new_sample(), ft.Icons.AUTO_AWESOME_OUTLINED),
                 action("کارگاه رزومه‌نویسی", lambda e: app.show_workshop(), ft.Icons.SCHOOL_OUTLINED),
+                action("قطب‌نمای مهارت‌ها و علایق", lambda e: app.show_skills_compass(), ft.Icons.EXPLORE_OUTLINED),
+                action("نامه‌های پوششی", lambda e: app.show_cover_letters(), ft.Icons.MAIL_OUTLINE),
             ], wrap=True, spacing=12),
         ], spacing=18), padding=28),
         search,

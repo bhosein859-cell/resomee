@@ -22,7 +22,9 @@ def build_preview(app, doc):
                          content=ft.Row(header_children, spacing=18, vertical_alignment=ft.CrossAxisAlignment.CENTER))]
 
     record_renderers = {
-        "education": lambda i: (i["degree"], "  |  ".join(filter(None, (i["institution"], i["period"]))), i["description"]),
+        "education": lambda i: (i.get("degree") or i.get("field_of_study") or i.get("institution") or "تحصیلات",
+                                 "  |  ".join(filter(None, (i.get("institution", ""), i.get("field_of_study", ""), i.get("period", "")))),
+                                 i.get("description", "")),
         "experience": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
         "projects": lambda i: (i["name"], i["period"], i["description"]),
         "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
@@ -59,6 +61,19 @@ def build_preview(app, doc):
             body.append(ft.Column([ft.Row([ft.Icon(ft.Icons.LINK, size=15, color="#60A5FA"),
                                            ft.Text((i["label"] + ": " if i["label"] else "") + i["url"], size=13,
                                                    color="#60A5FA", rtl=False, selectable=True)], spacing=6) for i in data], spacing=6))
+        elif kind == "education":
+            for item in data:
+                title_text, sub_text, desc_text = record_renderers[kind](item)
+                body.append(record_card(title_text, sub_text, desc_text))
+                if item.get("show_courses") and item.get("gpa"):
+                    body.append(ft.Text(f"معدل: {item['gpa']}", size=12, color=MUTED))
+                if item.get("thesis"):
+                    body.append(record_card("پایان‌نامه / پروژهٔ پایانی", "", item["thesis"]))
+                if item.get("show_courses") and item.get("featured_courses"):
+                    body.append(ft.Text("دروس شاخص", size=14, font_family="VazirmatnBold", color=accent))
+                    for course in item["featured_courses"]:
+                        course_title = course["name"] + (f" — نمره: {course['grade']}" if course["grade"] else "")
+                        body.append(record_card(course_title, "", course["note"]))
         else:
             for item in data:
                 title_text, sub_text, desc_text = record_renderers[kind](item)

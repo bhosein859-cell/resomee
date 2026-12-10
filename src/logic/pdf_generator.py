@@ -29,7 +29,7 @@ _PERSIAN_RE = re.compile(r"[\u0600-\u06ff\ufb50-\ufeff]")
 
 TITLE_FIELD = {"education": "degree", "experience": "role", "projects": "name", "certifications": "title", "awards": "title",
                "volunteering": "role", "publications": "title", "references": "name"}
-SUB_FIELDS = {"education": ("institution", "period"), "experience": ("organization", "period"),
+SUB_FIELDS = {"education": ("institution", "field_of_study", "period"), "experience": ("organization", "period"),
               "certifications": ("issuer", "period"), "awards": ("period",),
               "volunteering": ("organization", "period"), "publications": ("publication", "period"),
               "references": ("role", "organization", "email", "phone")}
@@ -190,9 +190,19 @@ class Flow:
         else:
             for item in data:
                 if kind in TITLE_FIELD:
-                    title = item[TITLE_FIELD[kind]]
-                    sub = "  |  ".join(filter(None, (item[f] for f in SUB_FIELDS.get(kind, ()))))
+                    title = item[TITLE_FIELD[kind]] or item.get("field_of_study", "") or item.get("institution", "")
+                    sub = "  |  ".join(filter(None, (item.get(f, "") for f in SUB_FIELDS.get(kind, ()))))
                     self.entry(c, title, sub, item.get("description", ""))
+                    if kind == "education":
+                        if item.get("show_courses") and item.get("gpa"):
+                            self.paragraph(c, f"معدل: {item['gpa']}", 9, color="#475569", spacing=2)
+                        if item.get("thesis"):
+                            self.entry(c, "پایان‌نامه / پروژهٔ پایانی", "", item["thesis"])
+                        if item.get("show_courses") and item.get("featured_courses"):
+                            self.paragraph(c, "دروس شاخص", 9.5, bold=True, color=self.accent, spacing=2)
+                            for course in item["featured_courses"]:
+                                course_title = course["name"] + (f" — نمره: {course['grade']}" if course["grade"] else "")
+                                self.entry(c, course_title, "", course["note"])
                     if kind in ("projects", "publications") and item.get("link"):
                         self.paragraph(c, item["link"], 8.5, color="#1D4ED8", spacing=2)
 

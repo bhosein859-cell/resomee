@@ -13,9 +13,10 @@ from logic.sections import LABELS
 from ui.theme import action, card, title, MUTED
 
 RECORD_SCHEMAS = {
-    "education": [("degree", "مقطع و رشتهٔ تحصیلی *"), ("institution", "دانشگاه / مؤسسه"),
-                  ("period", "بازهٔ زمانی (مثلاً ۱۴۰۲ — اکنون)"),
-                  ("description", "شرح دروس تخصصی و فعالیت‌های مرتبط", True)],
+    "education": [("degree", "مقطع تحصیلی (متن آزاد)"), ("institution", "نام دانشگاه / مؤسسه"),
+                  ("field_of_study", "رشته / گرایش"), ("period", "سال‌ها / بازهٔ تحصیل"),
+                  ("gpa", "معدل (اختیاری؛ آزاد)"), ("thesis", "عنوان پایان‌نامه یا پروژهٔ پایانی (اختیاری)", True),
+                  ("description", "توضیح کوتاه دربارهٔ دورهٔ دانشگاهی (اختیاری)", True)],
     "experience": [("role", "سمت / عنوان *"), ("organization", "سازمان / محل"),
                    ("period", "بازهٔ زمانی"),
                    ("description", "شرح وظایف و دستاوردهای واقعی", True)],
@@ -99,6 +100,15 @@ class EditorPage:
                             border_color="#64748B", focused_border_color="#3B82F6",
                             on_change=self.app.mark_dirty,
                             col=col or {"xs": 12, "md": 12 if multi else 6})
+
+    def open_cover_letter_module(self, e=None):
+        is_new = not self.document.get("id")
+        if (is_new or self.app.dirty) and not self.app.save(quiet=True):
+            self.app.notify("برای پیوند نامه، ابتدا نام رزومه را وارد و تغییرات را ذخیره کنید.", True)
+            return
+        self.app.show_cover_letters(resume_id=self.document.get("id"))
+        if is_new:
+            self.app.notify("رزومه ذخیره شد و برای پیوند به نامه آماده است.")
 
     def select_palette(self, e):
         self.accent_field.value = e.control.value or ""
@@ -196,11 +206,85 @@ class EditorPage:
             key, label = spec[0], spec[1]
             multi = len(spec) > 2 and spec[2]
             full = multi or key in ("url", "link")
-            record[key] = self.field(label, item.get(key, ""), multi=multi,
-                                     limit=8000 if multi else 250,
+            if multi:
+                limit = 8000
+            elif kind == "education" and key in ("degree", "institution", "field_of_study", "period"):
+                limit = 500
+            elif kind == "education" and key == "thesis":
+                limit = 2000
+            elif kind == "education" and key == "gpa":
+                limit = 120
+            else:
+                limit = 250
+            record[key] = self.field(label, item.get(key, ""), multi=multi, limit=limit,
                                      col={"xs": 12, "md": 12} if full else {"xs": 12, "md": 6})
             if key in ("url", "link", "email", "phone"):
                 record[key].rtl = False
+
+        if kind == "education":
+            course_host = ft.Column(spacing=8)
+            course_items = []
+            course_controls = {}
+            empty_hint = ft.Text("هنوز درسی اضافه نشده است؛ می‌توانید نمره را خالی بگذارید.", color=MUTED, size=12)
+            show_courses = ft.Switch(label="نمایش دروس و نمرات در رزومهٔ نهایی",
+                                     value=item.get("show_courses", False), on_change=self.app.mark_dirty)
+            record["_course_items"] = course_items
+            record["_course_host"] = course_host
+            record["_show_courses"] = show_courses
+
+            def add_course(course_data=None, dirty=True):
+                course_data = course_data or {}
+                if len(course_items) >= 50:
+                    self.app.notify("برای هر دوره حداکثر ۵۰ درس شاخص مجاز است.", True)
+                    return
+                course = {
+                    "name": self.field("نام درس", course_data.get("name", ""), limit=250),
+                    "grade": self.field("نمره / سطح ارزیابی (اختیاری؛ متن آزاد)", course_data.get("grade", ""), limit=120),
+                    "note": self.field("توضیح کوتاه / پروژهٔ مرتبط (اختیاری)", course_data.get("note", ""),
+                                        multi=True, limit=2000, col={"xs": 12, "md": 12}),
+                }
+
+                def remove_course(e, course=course):
+                    course_items.remove(course)
+                    course_host.controls.remove(course_controls.pop(id(course)))
+                    if not course_items:
+                        course_host.controls.append(empty_hint)
+                    self.app.mark_dirty()
+                    self.app.page.update()
+
+                def move_course(delta, course=course):
+                    old = course_items.index(course)
+                    new = max(0, min(len(course_items) - 1, old + delta))
+                    if old == new:
+                        return
+                    course_items.insert(new, course_items.pop(old))
+                    control = course_controls[id(course)]
+                    course_host.controls.insert(new, course_host.controls.pop(course_host.controls.index(control)))
+                    self.app.mark_dirty()
+                    self.app.page.update()
+
+                course_card = card(ft.Column([
+                    ft.ResponsiveRow([course["name"], course["grade"], course["note"]], run_spacing=10),
+                    ft.Row([
+                        ft.IconButton(ft.Icons.ARROW_UPWARD, tooltip="درس بالاتر", on_click=lambda e: move_course(-1)),
+                        ft.IconButton(ft.Icons.ARROW_DOWNWARD, tooltip="درس پایین‌تر", on_click=lambda e: move_course(1)),
+                        action("حذف درس", remove_course, ft.Icons.DELETE_OUTLINE),
+                    ], wrap=True),
+                ], spacing=8), padding=12)
+                course_items.append(course)
+                if empty_hint in course_host.controls:
+                    course_host.controls.remove(empty_hint)
+                course_controls[id(course)] = course_card
+                course_host.controls.append(course_card)
+                if dirty:
+                    self.app.mark_dirty()
+                    self.app.page.update()
+
+            for saved_course in item.get("featured_courses", []):
+                add_course(saved_course, dirty=False)
+            if not course_items:
+                course_host.controls.append(empty_hint)
+            record["_add_course"] = add_course
 
         def remove(e, record=record, kind=kind):
             self.records[kind].remove(record)
@@ -228,10 +312,19 @@ class EditorPage:
         if kind == "experience":
             buttons.insert(0, action("افعال کنشی", lambda e: self.suggest_verbs(record["description"]), ft.Icons.BOLT_OUTLINED))
             buttons.insert(0, action("پیشنهاد آفلاین", lambda e: self.suggest_experience(record["description"]), ft.Icons.AUTO_FIX_HIGH))
-        container = card(ft.Column([
-            ft.ResponsiveRow(list(record.values()), run_spacing=14),
-            ft.Row(buttons, wrap=True),
-        ], spacing=12), padding=18)
+        record_fields = [value for key, value in record.items() if not key.startswith("_")]
+        body = [ft.ResponsiveRow(record_fields, run_spacing=14)]
+        if kind == "education":
+            body.extend([
+                ft.Divider(),
+                title("جزئیات دانشگاه و دروس شاخص (اختیاری)", 16),
+                ft.Text("اطلاعات آزاد هستند. فهرست دروس را می‌توانید حتی وقتی از نمایش در رزومه خاموش است نگه دارید.",
+                        color=MUTED, size=12),
+                ft.Row([show_courses, action("افزودن درس شاخص", lambda e: record["_add_course"](), ft.Icons.ADD)], wrap=True),
+                course_host,
+            ])
+        body.append(ft.Row(buttons, wrap=True))
+        container = card(ft.Column(body, spacing=12), padding=18)
         self.records[kind].append(record)
         self.hosts[kind].controls.append(container)
         if dirty:
@@ -315,7 +408,17 @@ class EditorPage:
                   "personal": {k: f.value or "" for k, f in self.personal.items()},
                   "skills": _split_list(self.skills_field.value), "interests": _split_list(self.interests_field.value)}
         for kind, records in self.records.items():
-            update[kind] = [{k: f.value or "" for k, f in r.items()} for r in records]
+            clean_records = []
+            for record in records:
+                saved = {key: field.value or "" for key, field in record.items() if not key.startswith("_")}
+                if kind == "education":
+                    saved["show_courses"] = bool(record["_show_courses"].value)
+                    saved["featured_courses"] = [
+                        {key: field.value or "" for key, field in course.items()}
+                        for course in record["_course_items"]
+                    ]
+                clean_records.append(saved)
+            update[kind] = clean_records
         doc.update(update)
         return validate_resume(doc)
 
@@ -329,7 +432,7 @@ class EditorPage:
                   ft.ResponsiveRow(list(self.personal.values()), run_spacing=14),
                   ft.Row([action("راهنمای این بخش • خلاصه", lambda e: self.app.show_workshop("formula"), ft.Icons.SCHOOL_OUTLINED),
                           action("نمونهٔ آفلاین برای خلاصهٔ حرفه‌ای", self.suggest_summary, ft.Icons.LIGHTBULB_OUTLINE)], wrap=True)]),
-            self._record_pane("تحصیلات مرتبط، دروس تخصصی و پروژه‌های دانشگاهی را ثبت کنید.", ["education"]),
+            self._record_pane("نام دانشگاه، مقطع، رشته و سال‌ها را آزاد وارد کنید؛ جزئیات دانشگاهی و دروس شاخص هم اختیاری‌اند.", ["education"]),
             self._record_pane("تجربهٔ کارآموزی، فعالیت انجمن و پروژهٔ درسی هم ارزشمند هستند؛ پروژه‌ها را جدا ثبت کنید.", ["experience", "projects"], "formula"),
             pane([action("راهنمای این بخش • مهارت‌ها", lambda e: self.app.show_workshop("formula"), ft.Icons.SCHOOL_OUTLINED),
                   self.skills_field,
@@ -348,7 +451,7 @@ class EditorPage:
             ft.TabBarView(controls=panes, expand=True),
         ], expand=True))
         return ft.Container(padding=ft.Padding(24, 8, 24, 8), expand=True, content=ft.Column([
-            ft.Row([title("ویرایش رزومه"), action("پیش‌نمایش و خروجی", lambda e: self.app.show_preview(), ft.Icons.VISIBILITY_OUTLINED)], wrap=True, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Row([title("ویرایش رزومه"), action("قطب‌نمای مهارت‌ها و علایق", lambda e: self.app.show_skills_compass(), ft.Icons.EXPLORE_OUTLINED), action("نامهٔ پوششی", self.open_cover_letter_module, ft.Icons.MAIL_OUTLINE), action("پیش‌نمایش و خروجی", lambda e: self.app.show_preview(), ft.Icons.VISIBILITY_OUTLINED)], wrap=True, alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             self.status, self.tabs,
         ], expand=True, spacing=12))
 

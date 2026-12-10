@@ -1,7 +1,7 @@
 """SQLite repository: short-lived connections, atomic saves, FK cascade.
 
-Schema migrations v1 -> v4 preserve resume data, add photo/layout settings, and
-store local workshop progress.
+Schema migrations v1 -> v5 preserve resume data, add photo/layout settings,
+store local app state, and keep cover letters linked to resumes.
 """
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -21,7 +21,7 @@ class Database:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connection() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
-            if version > 4:
+            if version > 5:
                 raise RuntimeError("نسخهٔ پایگاه داده جدیدتر از برنامه است؛ برنامه را ارتقا دهید.")
             conn.executescript("""
                 CREATE TABLE IF NOT EXISTS resumes (
@@ -45,7 +45,9 @@ class Database:
                 self._migrate_v2_to_v3(conn)
             if version < 4:
                 self._migrate_v3_to_v4(conn)
-            conn.execute("PRAGMA user_version = 4")
+            if version < 5:
+                self._migrate_v4_to_v5(conn)
+            conn.execute("PRAGMA user_version = 5")
 
     def _migrate_v1_to_v2(self, conn):
         columns = [row[1] for row in conn.execute("PRAGMA table_info(resumes)")]
@@ -75,6 +77,25 @@ class Database:
 
     def _migrate_v3_to_v4(self, conn):
         conn.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+
+    def _migrate_v4_to_v5(self, conn):
+        conn.execute("""CREATE TABLE IF NOT EXISTS cover_letters (
+            id TEXT PRIMARY KEY,
+            resume_id TEXT REFERENCES resumes(id) ON DELETE SET NULL,
+            title TEXT NOT NULL,
+            language TEXT NOT NULL DEFAULT 'fa',
+            job_title TEXT NOT NULL DEFAULT '',
+            company TEXT NOT NULL DEFAULT '',
+            target_needs TEXT NOT NULL DEFAULT '',
+            opening TEXT NOT NULL DEFAULT '',
+            body TEXT NOT NULL DEFAULT '',
+            closing_enabled INTEGER NOT NULL DEFAULT 1,
+            closing_style TEXT NOT NULL DEFAULT 'formal',
+            closing TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_cover_letters_resume ON cover_letters(resume_id)")
 
     @contextmanager
     def connection(self):
@@ -169,3 +190,75 @@ class Database:
         with self.connection() as conn:
             conn.execute("INSERT INTO app_state(key,value) VALUES('workshop_progress',?) "
                          "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (payload,))
+
+    def get_skills_compass_profile(self):
+        from logic.skills_compass import clean_profile
+        with self.connection() as conn:
+            row = conn.execute("SELECT value FROM app_state WHERE key='skills_compass_profile'").fetchone()
+        if not row:
+            return clean_profile({})
+        try:
+            return clean_profile(json.loads(row[0]))
+        except (TypeError, ValueError):
+            return clean_profile({})
+
+    def save_skills_compass_profile(self, profile):
+        from logic.skills_compass import clean_profile
+        payload = json.dumps(clean_profile(profile), ensure_ascii=False)
+        with self.connection() as conn:
+            conn.execute("INSERT INTO app_state(key,value) VALUES('skills_compass_profile',?) "
+                         "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (payload,))
+
+    def save_cover_letter(self, letter):
+        from logic.cover_letters import validate_cover_letter
+        doc = validate_cover_letter(letter)
+        if not doc["resume_id"]:
+            raise ValueError("برای ذخیرهٔ نامه، یک رزومهٔ پیوندشده انتخاب کنید.")
+        with self.connection() as conn:
+            exists = conn.execute("SELECT 1 FROM resumes WHERE id=?", (doc["resume_id"],)).fetchone()
+        if not exists:
+            raise ValueError("رزومهٔ پیوندشده پیدا نشد؛ نامه را به یک رزومهٔ موجود متصل کنید.")
+        letter_id = doc.get("id") or str(uuid4())
+        now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        with self.connection() as conn:
+            existing = conn.execute("SELECT created_at FROM cover_letters WHERE id=?", (letter_id,)).fetchone()
+            created = existing[0] if existing else now
+            conn.execute("""INSERT INTO cover_letters(
+                id,resume_id,title,language,job_title,company,target_needs,opening,body,
+                closing_enabled,closing_style,closing,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET resume_id=excluded.resume_id,title=excluded.title,
+                language=excluded.language,job_title=excluded.job_title,company=excluded.company,
+                target_needs=excluded.target_needs,opening=excluded.opening,body=excluded.body,
+                closing_enabled=excluded.closing_enabled,closing_style=excluded.closing_style,
+                closing=excluded.closing,updated_at=excluded.updated_at""",
+                (letter_id, doc["resume_id"], doc["title"], doc["language"], doc["job_title"],
+                 doc["company"], doc["target_needs"], doc["opening"], doc["body"],
+                 int(doc["closing_enabled"]), doc["closing_style"], doc["closing"], created, now))
+        return self.get_cover_letter(letter_id)
+
+    def get_cover_letter(self, letter_id):
+        with self.connection() as conn:
+            row = conn.execute("SELECT * FROM cover_letters WHERE id=?", (letter_id,)).fetchone()
+        if row is None:
+            raise KeyError("نامهٔ پوششی پیدا نشد.")
+        result = dict(row)
+        result["closing_enabled"] = bool(result["closing_enabled"])
+        return result
+
+    def list_cover_letters(self, resume_id=None):
+        query = "SELECT * FROM cover_letters"
+        args = ()
+        if resume_id is not None:
+            query += " WHERE resume_id=?"
+            args = (resume_id,)
+        query += " ORDER BY updated_at DESC"
+        with self.connection() as conn:
+            rows = [dict(row) for row in conn.execute(query, args)]
+        for row in rows:
+            row["closing_enabled"] = bool(row["closing_enabled"])
+        return rows
+
+    def delete_cover_letter(self, letter_id):
+        with self.connection() as conn:
+            conn.execute("DELETE FROM cover_letters WHERE id=?", (letter_id,))

@@ -136,7 +136,7 @@ def test_workshop_progress_persists_locally_and_migrates(tmp_path):
     reopened = Database(path)
     assert reopened.get_workshop_progress() == {"completed_lessons": ["purpose", "ats"], "checked_items": ["contact"]}
     with reopened.connection() as conn:
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 4
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == 5
         assert conn.execute("SELECT count(*) FROM app_state").fetchone()[0] == 1
 
 

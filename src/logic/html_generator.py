@@ -9,7 +9,9 @@ from logic.resume_engine import templates, validate_resume
 from logic.sections import LABELS, effective_theme, section_label, visible_sections
 
 RECORD_RENDERERS = {
-    "education": lambda i: (i["degree"], "  |  ".join(filter(None, (i["institution"], i["period"]))), i["description"]),
+    "education": lambda i: (i.get("degree") or i.get("field_of_study") or i.get("institution") or "تحصیلات",
+                             "  |  ".join(filter(None, (i.get("institution", ""), i.get("field_of_study", ""), i.get("period", "")))),
+                             i.get("description", "")),
     "experience": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
     "projects": lambda i: (i["name"], i["period"], i["description"]),
     "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
@@ -61,7 +63,19 @@ def html_bytes(document):
                 body += (f'<article><h3 dir="auto">{esc(title)}</h3>'
                          + para(sub, "muted")
                          + (f'<p class="link" dir="auto"><a rel="noopener noreferrer" href="{esc(item["link"])}">{esc(item["link"])}</a></p>' if kind in ("projects", "publications") and item.get("link") else "")
-                         + para(desc) + "</article>")
+                         + para(desc))
+                if kind == "education":
+                    if item.get("show_courses") and item.get("gpa"):
+                        body += para("معدل: " + item["gpa"], "muted")
+                    if item.get("thesis"):
+                        body += '<p class="muted">عنوان پایان‌نامه / پروژهٔ پایانی:</p>' + para(item["thesis"])
+                    if item.get("show_courses") and item.get("featured_courses"):
+                        body += '<h4>دروس شاخص</h4><ul class="course-list">'
+                        for course in item["featured_courses"]:
+                            grade = f" — نمره: {course['grade']}" if course["grade"] else ""
+                            body += f'<li><strong dir="auto">{esc(course["name"] + grade)}</strong>{para(course["note"], "muted")}</li>'
+                        body += "</ul>"
+                body += "</article>"
         return f'<section><h2>{esc(section_label(doc, kind))}</h2>{body}</section>'
 
     contact_items = [doc["personal"][k] for k in ("email", "phone", "city") if doc["personal"][k]]
@@ -97,6 +111,7 @@ h1{margin:0;font-size:32px;line-height:1.6}h2{font-size:19px;color:var(--accent)
 h3{font-size:16px;margin:14px 0 2px}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.muted{color:#64748b;font-size:13px}
 article{break-inside:avoid}.skills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}.skills li{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:5px 12px}
 .links{list-style:none;padding:0}.links a,.link a{color:#1d4ed8;text-decoration:none}.link{font-size:13px}.photo{border-radius:50%;object-fit:cover;flex-shrink:0}
+.course-list{margin:4px 0;padding-inline-start:22px}.course-list li{padding:3px 0}.course-list li p{margin:2px 0}
 @media(max-width:640px){main{margin:0;border-radius:0}}
 @media print{@page{size:A4;margin:12mm}body{background:#fff;font-size:10.5pt}main{margin:0;box-shadow:none;max-width:none;border-radius:0}h2{break-after:avoid}.skills li{border-color:#cbd5e1}}
 """

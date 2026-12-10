@@ -5,8 +5,10 @@ import logging
 import re
 import flet as ft
 from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
-from logic.resume_engine import blank_resume, sample_resume, import_json, export_json
+from logic.resume_engine import blank_resume, sample_resume, import_json, export_json, templates
 from logic.workshop_content import LESSON_IDS
+from logic.skills_compass import recommendations as compass_recommendations
+from logic.cover_letter_export import cover_letter_filename, cover_letter_pdf_bytes, cover_letter_txt_bytes
 from logic.html_generator import html_bytes
 from logic.pdf_generator import pdf_bytes
 from logic.docx_generator import docx_bytes
@@ -16,6 +18,8 @@ from ui.home_page import build_home
 from ui.editor_page import EditorPage
 from ui.preview_page import build_preview
 from ui.workshop_page import build_workshop
+from ui.skills_compass_page import build_skills_compass
+from ui.cover_letter_page import build_cover_letter_library, build_cover_letter_editor
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +38,12 @@ class ResumeForgeApp:
         self.workshop_selected_index = 0
         self.workshop_return_mode = "home"
         self.workshop_tabs = None
+        self.compass_return_mode = "home"
+        self.compass_profile = None
+        self.compass_tabs = None
+        self.cover_letter_return_mode = "home"
+        self.cover_letter_default_resume_id = None
+        self.cover_letter_dirty = False
         self.content = ft.Container(expand=True)
         self.theme_button = ft.IconButton(ft.Icons.LIGHT_MODE_OUTLINED, on_click=self.toggle_theme, tooltip="تم روشن / تیره")
         self.page.add(ft.SafeArea(expand=True, content=ft.Column([
@@ -85,13 +95,14 @@ class ResumeForgeApp:
     def show_welcome(self):
         self.editor = None
         self.dirty = False
+        self.cover_letter_dirty = False
         self.mode = "welcome"
         self.page.floating_action_button = None
         self.content.content = build_welcome(self)
         self.page.update()
 
     def go_welcome(self):
-        if self.dirty:
+        if self.dirty or self.cover_letter_dirty:
             self.confirm("تغییرات ذخیره نشده‌اند", "با خروج از ویرایش، تغییرات ذخیره‌نشده از بین می‌روند. ادامه می‌دهید؟", self.show_welcome)
         else:
             self.show_welcome()
@@ -99,13 +110,14 @@ class ResumeForgeApp:
     def show_home(self):
         self.editor = None
         self.dirty = False
+        self.cover_letter_dirty = False
         self.mode = "home"
         self.page.floating_action_button = None
         self.content.content = build_home(self)
         self.page.update()
 
     def go_home(self):
-        if self.dirty:
+        if self.dirty or self.cover_letter_dirty:
             self.confirm("تغییرات ذخیره نشده‌اند", "با خروج از ویرایش، تغییرات ذخیره‌نشده از بین می‌روند. ادامه می‌دهید؟", self.show_home)
         else:
             self.show_home()
@@ -126,6 +138,119 @@ class ResumeForgeApp:
             self.return_to_editor()
         else:
             self.show_home()
+
+    def show_skills_compass(self):
+        if self.mode != "skills_compass":
+            self.compass_return_mode = "editor" if self.mode == "editor" else "home"
+        self.mode = "skills_compass"
+        self.page.floating_action_button = None
+        self.content.content = build_skills_compass(self)
+        self.page.update()
+
+    def return_from_skills_compass(self):
+        if self.compass_return_mode == "editor" and self.editor:
+            self.return_to_editor()
+        else:
+            self.show_home()
+
+    def show_cover_letters(self, resume_id=None):
+        if self.mode not in ("cover_letters", "cover_letter_editor"):
+            self.cover_letter_return_mode = "editor" if self.mode in ("editor", "preview") else "home"
+        self.cover_letter_default_resume_id = resume_id
+        self.mode = "cover_letters"
+        self.cover_letter_dirty = False
+        self.page.floating_action_button = None
+        self.content.content = build_cover_letter_library(self)
+        self.page.update()
+
+    def show_cover_letter_editor(self, letter_id=None, resume_id=None):
+        try:
+            letter = self.db.get_cover_letter(letter_id) if letter_id else None
+            self.mode = "cover_letter_editor"
+            self.cover_letter_dirty = False
+            self.page.floating_action_button = None
+            self.content.content = build_cover_letter_editor(self, letter, resume_id)
+            self.page.update()
+        except (ValueError, KeyError) as exc:
+            self.notify(str(exc), True)
+
+    def return_from_cover_letters(self):
+        if self.cover_letter_return_mode == "editor" and self.editor:
+            self.return_to_editor()
+        else:
+            self.show_home()
+
+    async def export_cover_letter(self, kind, letter, resume):
+        if kind not in ("pdf", "txt"):
+            raise ValueError("نوع خروجی نامه شناخته‌شده نیست.")
+        try:
+            producer = cover_letter_pdf_bytes if kind == "pdf" else cover_letter_txt_bytes
+            payload = await asyncio.to_thread(producer, letter, resume)
+            filename = cover_letter_filename(letter, resume, kind)
+            downloads = None
+            if not self.page.web and self.page.platform != ft.PagePlatform.ANDROID:
+                try:
+                    downloads = await ft.StoragePaths().get_downloads_directory()
+                except Exception:
+                    downloads = str(Path.home() / "Downloads")
+            result = await ft.FilePicker().save_file(
+                file_name=filename, initial_directory=downloads,
+                file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=[kind], src_bytes=payload)
+            if result:
+                self.notify("نامهٔ پوششی صادر شد؛ نسخهٔ قابل‌ویرایش نیز در کتابخانهٔ نامه‌ها ذخیره کنید.")
+        except Exception:
+            log.exception("Cover letter export failed")
+            self.notify("خروجی نامه ذخیره نشد؛ پوشهٔ دیگری انتخاب یا فضای آزاد دستگاه را بررسی کنید.", True)
+
+    def apply_compass_summary(self, text):
+        if not self.editor:
+            self.new_resume()
+        self.editor.personal["summary"].value = text
+        self.editor.tabs.selected_index = 0
+        self.mark_dirty()
+        self.return_to_editor()
+        self.editor.tabs.selected_index = 0
+        self.page.update()
+        self.notify("پیش‌نویس خلاصه اعمال شد؛ آن را با سابقه و شواهد واقعی خودتان بازبینی کنید.")
+
+    def apply_compass_phrase(self, text):
+        if not self.editor:
+            self.new_resume()
+        self.editor.add_record("experience", {"role": "[عنوان نقش واقعی]", "organization": "[سازمان/پروژه]",
+                                               "period": "[بازهٔ واقعی]", "description": text}, dirty=False)
+        self.editor.tabs.selected_index = 2
+        self.mark_dirty()
+        self.return_to_editor()
+        self.editor.tabs.selected_index = 2
+        self.page.update()
+        self.notify("الگوی قابل‌ویرایش به تجربه‌ها افزوده شد؛ جای‌خالی‌ها را با واقعیت تکمیل کنید.")
+
+    def apply_compass_recommendation(self, recommendation=None, profile=None):
+        if not self.editor:
+            self.new_resume()
+        recommendation = recommendation or compass_recommendations(profile or self.db.get_skills_compass_profile())
+        profile = profile or self.db.get_skills_compass_profile()
+        old_order = list(self.editor.section_order)
+        requested = [key for key in recommendation["section_order"] if key in old_order]
+        self.editor.section_order = requested + [key for key in old_order if key not in requested]
+        old_widgets = dict(zip(old_order, self.editor.layout_host.controls))
+        self.editor.layout_host.controls = [old_widgets[key] for key in self.editor.section_order]
+        if recommendation.get("template") in templates():
+            self.editor.template.value = recommendation["template"]
+        # Explicitly selected items are applied as editable text, preserving priority.
+        from logic.skills_compass import unique_items
+        def split_existing(field):
+            return re.split(r"[,،;؛\n]+", field.value or "")
+        current_skills = split_existing(self.editor.skills_field)
+        self.editor.skills_field.value = "\n".join(unique_items(list(profile.get("skills", [])) + current_skills))
+        current_interests = split_existing(self.editor.interests_field)
+        self.editor.interests_field.value = "\n".join(unique_items(list(profile.get("interests", [])) + current_interests))
+        self.editor.tabs.selected_index = 3
+        self.mark_dirty()
+        self.return_to_editor()
+        self.editor.tabs.selected_index = 3
+        self.page.update()
+        self.notify("قالب، ترتیب و مهارت‌های منتخب اعمال شدند؛ هر مورد را بررسی و در صورت نیاز اصلاح کنید.")
 
     def apply_workshop_example(self, example):
         """Create/open an editor, apply an offline example, and focus its target tab."""

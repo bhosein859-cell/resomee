@@ -24,7 +24,9 @@ EMU_PER_CM = 360000
 TWIPS_PER_CM = 567
 
 RECORD_RENDERERS = {
-    "education": lambda i: (i["degree"], "  |  ".join(filter(None, (i["institution"], i["period"]))), i["description"]),
+    "education": lambda i: (i.get("degree") or i.get("field_of_study") or i.get("institution") or "تحصیلات",
+                             "  |  ".join(filter(None, (i.get("institution", ""), i.get("field_of_study", ""), i.get("period", "")))),
+                             i.get("description", "")),
     "experience": lambda i: (i["role"], "  |  ".join(filter(None, (i["organization"], i["period"]))), i["description"]),
     "projects": lambda i: (i["name"], i["period"], i["description"]),
     "certifications": lambda i: (i["title"], "  |  ".join(filter(None, (i["issuer"], i["period"]))), ""),
@@ -166,6 +168,16 @@ class DocxBuilder:
         for item in data:
             title, sub, desc = RECORD_RENDERERS[kind](item)
             self.entry(title, sub, desc, accent, compact)
+            if kind == "education":
+                if item.get("show_courses") and item.get("gpa"):
+                    self.text_paragraph("معدل: " + item["gpa"], 8.5, color=MUTED, after=2)
+                if item.get("thesis"):
+                    self.entry("پایان‌نامه / پروژهٔ پایانی", "", item["thesis"], accent, compact)
+                if item.get("show_courses") and item.get("featured_courses"):
+                    self.text_paragraph("دروس شاخص", 9.5, True, accent, before=2, after=2)
+                    for course in item["featured_courses"]:
+                        course_title = course["name"] + (f" — نمره: {course['grade']}" if course["grade"] else "")
+                        self.entry(course_title, "", course["note"], accent, compact)
             if kind in ("projects", "publications") and item.get("link"):
                 self.hyperlink_paragraph("", item["link"], 8.5, after=4)
 
