@@ -1,4 +1,3 @@
-import asyncio
 import zipfile
 from io import BytesIO
 from types import SimpleNamespace
@@ -58,7 +57,14 @@ def test_export_style_dialog_offers_all_designs_and_does_not_change_resume(tmp_p
     dropdown.value = "creative"
     dropdown.on_select(SimpleNamespace(control=dropdown))
     export_button = next(button for button in dialog.actions if isinstance(button, ft.Button))
-    asyncio.run(export_button.on_click(None))
+    callback = export_button.on_click(None)
+    try:
+        callback.send(None)
+    except StopIteration:
+        pass
+    else:
+        callback.close()
+        raise AssertionError("export dialog callback unexpectedly yielded")
 
     assert page.dialogs == []
     assert document["template"] == original_template
