@@ -38,6 +38,8 @@ class ResumeForgeApp:
         self.workshop_selected_index = 0
         self.workshop_return_mode = "home"
         self.workshop_tabs = None
+        self.guides_return_mode = "home"
+        self.guides_format = "markdown"
         self.compass_return_mode = "home"
         self.compass_profile = None
         self.compass_tabs = None
@@ -135,6 +137,21 @@ class ResumeForgeApp:
 
     def return_from_workshop(self):
         if self.workshop_return_mode == "editor" and self.editor:
+            self.return_to_editor()
+        else:
+            self.show_home()
+
+    def show_guides(self):
+        if self.mode != "guides":
+            self.guides_return_mode = "editor" if self.mode in ("editor", "preview") else "home"
+        self.mode = "guides"
+        self.page.floating_action_button = None
+        from ui.guides_page import build_guides_page
+        self.content.content = build_guides_page(self)
+        self.page.update()
+
+    def return_from_guides(self):
+        if self.guides_return_mode == "editor" and self.editor:
             self.return_to_editor()
         else:
             self.show_home()

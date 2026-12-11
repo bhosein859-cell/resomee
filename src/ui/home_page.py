@@ -59,6 +59,7 @@ def build_home(app):
                 action("کارگاه رزومه‌نویسی", lambda e: app.show_workshop(), ft.Icons.SCHOOL_OUTLINED),
                 action("قطب‌نمای مهارت‌ها و علایق", lambda e: app.show_skills_compass(), ft.Icons.EXPLORE_OUTLINED),
                 action("نامه‌های پوششی", lambda e: app.show_cover_letters(), ft.Icons.MAIL_OUTLINE),
+                action("۱۲ راهنمای آمادهٔ رزومه", lambda e: app.show_guides(), ft.Icons.TIPS_AND_UPDATES_OUTLINED),
             ], wrap=True, spacing=12),
         ], spacing=18), padding=28),
         search,
