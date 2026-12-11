@@ -130,7 +130,7 @@ class DocxBuilder:
     def paragraph(self, runs_xml, align="right", before=0, after=4, line=None, shade=None, border=None):
         self.blocks.append(_paragraph_xml(runs_xml, align, before, after, line, shade, border))
 
-    def text_paragraph(self, text, size=10, bold=False, color=INK, align="right", **kwargs):
+    def text_paragraph(self, text, size=9.5, bold=False, color=INK, align="right", **kwargs):
         self.paragraph(_run_xml(text, size, bold, color), align, **kwargs)
 
     def hyperlink_paragraph(self, prefix, url, size=9, after=2):
@@ -147,7 +147,7 @@ class DocxBuilder:
         if sub:
             self.text_paragraph(sub, 8.5, False, MUTED, after=1)
         if desc:
-            self.text_paragraph(desc, 9.5 if compact else 10, line=1.45)
+            self.text_paragraph(desc, 9 if compact else 9.5, line=1.45)
 
     def section_body(self, kind, data, accent, compact=False, document=None):
         self.heading(section_label(document or {}, kind), accent, compact)
@@ -155,7 +155,7 @@ class DocxBuilder:
             self.text_paragraph(data, line=1.5)
             return
         if kind in ("skills", "interests"):
-            self.text_paragraph("  •  ".join(data), 9.5 if compact else 10, line=1.6)
+            self.text_paragraph("  •  ".join(data), 9.5, line=1.55)
             return
         if kind == "languages":
             self.text_paragraph("   |   ".join(f"{i['name']} — {i['level']}" if i["level"] else i["name"] for i in data))
@@ -220,10 +220,10 @@ class DocxBuilder:
                                 '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
                                 '<w:docDefaults><w:rPrDefault><w:rPr>'
                                 f'<w:rFonts w:ascii="{FONT}" w:hAnsi="{FONT}" w:cs="{FONT}"/>'
-                                '<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults>'
+                                '<w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr></w:rPrDefault></w:docDefaults>'
                                 '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/>'
                                 '<w:pPr><w:bidi/></w:pPr>'
-                                f'<w:rPr><w:rFonts w:ascii="{FONT}" w:hAnsi="{FONT}" w:cs="{FONT}"/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>'
+                                f'<w:rPr><w:rFonts w:ascii="{FONT}" w:hAnsi="{FONT}" w:cs="{FONT}"/><w:sz w:val="19"/><w:szCs w:val="19"/></w:rPr>'
                                 '</w:style></w:styles>'),
             "word/footer1.xml": ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                                  '<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'

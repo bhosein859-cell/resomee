@@ -137,12 +137,12 @@ class Flow:
             self.next_page(c)
 
     # -- text primitives --------------------------------------------------
-    def paragraph(self, c, text, size=10.5, bold=False, color="#172033", spacing=4):
+    def paragraph(self, c, text, size=10, bold=False, color="#172033", spacing=4):
         if not text:
             return
         font = "Vazirmatn-Bold" if bold else "Vazirmatn"
         size = size * (0.9 if self.compact else 1.0)
-        leading = size * (1.5 if self.compact else 1.75)
+        leading = size * (1.5 if self.compact else 1.7)
         for line in wrap_lines(text, self.line_width, font, size):
             self.ensure(c, leading)
             c.setFillColor(HexColor(color))

@@ -5,6 +5,97 @@ from logic.sections import LABELS, effective_theme, section_label, visible_secti
 from ui.theme import action, card, title, MUTED
 
 
+_LAYOUT_DESCRIPTIONS = {
+    "banner": "سربرگ رنگی و چیدمان تک‌ستونه؛ مناسب استفادهٔ عمومی.",
+    "executive": "سربرگ تیره و ظاهر رسمی مدیریتی.",
+    "minimal": "طرح خلوت و روشن با تمرکز روی متن.",
+    "compact": "چیدمان فشرده و سیاه‌وسفید؛ مناسب ATS و بدون عکس.",
+    "sidebar": "طرح دو‌ستونه با نوار رنگی کناری.",
+}
+
+
+def _template_swatch(template):
+    layout = template.get("layout", "banner")
+    accent = template.get("accent", "#3B82F6")
+    if layout == "executive":
+        top_color = template.get("header", "#1E293B")
+    elif layout == "compact":
+        top_color = "#111111"
+    else:
+        top_color = accent
+
+    def line(width, color="#CBD5E1"):
+        return ft.Container(width=width, height=4, bgcolor=color, border_radius=2)
+
+    if layout == "sidebar":
+        art = ft.Row([
+            ft.Container(width=22, height=54, bgcolor=template.get("sidebar", accent), border_radius=3),
+            ft.Column([line(50, accent), line(70), line(60), line(72)], spacing=5),
+        ], spacing=7, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+    elif layout == "minimal":
+        art = ft.Column([line(48, accent), line(74, "#334155"), line(68), line(58), line(72)],
+                        spacing=5, alignment=ft.MainAxisAlignment.CENTER)
+    else:
+        art = ft.Column([
+            ft.Container(width=80, height=17, bgcolor=top_color, border_radius=3),
+            line(72), line(58), line(76),
+        ], spacing=5)
+    return ft.Container(width=108, height=72, padding=8, alignment=ft.Alignment.CENTER,
+                        bgcolor="#FFFFFF", border=ft.Border.all(1, "#CBD5E1"),
+                        border_radius=8, content=art)
+
+
+def _open_export_template_picker(app, kind, doc):
+    available = templates()
+    selected = {"key": doc["template"]}
+    details = ft.Row([
+        _template_swatch(available[selected["key"]]),
+        ft.Column([
+            ft.Text(available[selected["key"]]["name"], font_family="VazirmatnBold"),
+            ft.Text(_LAYOUT_DESCRIPTIONS.get(available[selected["key"]].get("layout", "banner"), "طرح رزومهٔ آماده."),
+                    size=12, color=MUTED),
+        ], expand=True, spacing=4),
+    ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+    def template_changed(e):
+        selected["key"] = e.control.value
+        theme = available[selected["key"]]
+        details.controls[0] = _template_swatch(theme)
+        details.controls[1].controls[0].value = theme["name"]
+        details.controls[1].controls[1].value = _LAYOUT_DESCRIPTIONS.get(theme.get("layout", "banner"), "طرح رزومهٔ آماده.")
+        app.page.update()
+
+    picker = ft.Dropdown(
+        label="قالب و طرح گرافیکی خروجی",
+        value=selected["key"],
+        options=[ft.DropdownOption(key=key, text=theme["name"]) for key, theme in available.items()],
+        on_select=template_changed,
+    )
+
+    async def confirm_export(e):
+        app.page.pop_dialog()
+        export_doc = dict(doc)
+        export_doc["template"] = selected["key"]
+        await app.export(kind, export_doc)
+
+    kind_names = {"pdf": "PDF", "html": "HTML", "docx": "Word (DOCX)"}
+    app.page.show_dialog(ft.AlertDialog(
+        modal=True,
+        title=title(f"انتخاب طرح برای خروجی {kind_names[kind]}", 18),
+        content=ft.Container(content=ft.Column([
+            ft.Text("قالب دلخواه را انتخاب کنید؛ فقط همین خروجی تغییر می‌کند و قالب ذخیره‌شدهٔ رزومه دست‌نخورده می‌ماند.",
+                    size=12, color=MUTED),
+            picker,
+            details,
+        ], tight=True, spacing=14)),
+        actions=[
+            ft.TextButton("انصراف", on_click=lambda e: app.page.pop_dialog()),
+            ft.Button(f"ادامه و ذخیرهٔ {kind_names[kind]}", on_click=confirm_export,
+                      bgcolor="#3B82F6", color="#FFFFFF"),
+        ],
+    ))
+
+
 def build_preview(app, doc):
     person = doc["personal"]
     theme = effective_theme(doc, templates()[doc["template"]])
@@ -80,14 +171,14 @@ def build_preview(app, doc):
                 extra = item.get("link") if kind in ("projects", "publications") else None
                 body.append(record_card(title_text, sub_text, desc_text, extra))
 
-    async def pdf(e):
-        await app.export("pdf", doc)
-    async def html(e):
-        await app.export("html", doc)
+    def pdf(e):
+        _open_export_template_picker(app, "pdf", doc)
+    def html(e):
+        _open_export_template_picker(app, "html", doc)
     async def json(e):
         await app.export("json", doc)
-    async def docx(e):
-        await app.export("docx", doc)
+    def docx(e):
+        _open_export_template_picker(app, "docx", doc)
 
     def show_ats(e):
         report = ats_report(doc)
@@ -113,7 +204,7 @@ def build_preview(app, doc):
     quick = ats_report(doc)
     return ft.ListView(expand=True, padding=ft.Padding(24, 12, 24, 30), spacing=20, controls=[
         ft.Row([title("پیش‌نمایش رزومه"), action("بازگشت به ویرایش", lambda e: app.return_to_editor(), ft.Icons.EDIT_OUTLINED)], wrap=True),
-        ft.Text("این نمای محتوایی است؛ صفحه‌بندی نهایی PDF ممکن است متفاوت باشد. خروجی HTML فونت و عکس را درون خود دارد.", size=12, color=MUTED),
+        ft.Text("این نمای محتوایی است؛ صفحه‌بندی نهایی PDF ممکن است متفاوت باشد. هنگام گرفتن PDF، HTML یا Word می‌توانید در پنجرهٔ بعدی طرح خروجی را انتخاب کنید. فونت و عکس HTML درون خود فایل قرار می‌گیرند.", size=12, color=MUTED),
         ft.Row([action("دریافت PDF", pdf, ft.Icons.PICTURE_AS_PDF_OUTLINED, True),
                 action("خروجی Word (DOCX)", docx, ft.Icons.DESCRIPTION_OUTLINED),
                 action("HTML مستقل", html, ft.Icons.CODE),

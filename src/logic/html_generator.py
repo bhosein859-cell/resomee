@@ -105,7 +105,7 @@ def html_bytes(document):
     sections = "".join(section_html(k) for k in ordered if layout != "sidebar" or k not in panel_kinds)
 
     common_css = """
-*{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#172033;font:15px/1.95 Vazirmatn,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#172033;font:14px/1.85 Vazirmatn,sans-serif}
 main{max-width:920px;margin:44px auto;background:white;border-radius:20px;overflow:hidden;box-shadow:0 12px 60px #10254412}
 h1{margin:0;font-size:32px;line-height:1.6}h2{font-size:19px;color:var(--accent);border-bottom:1px solid #dbe4ed;padding-bottom:8px;margin:24px 0 12px}
 h3{font-size:16px;margin:14px 0 2px}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.muted{color:#64748b;font-size:13px}
@@ -113,7 +113,7 @@ article{break-inside:avoid}.skills{display:flex;flex-wrap:wrap;gap:8px;list-styl
 .links{list-style:none;padding:0}.links a,.link a{color:#1d4ed8;text-decoration:none}.link{font-size:13px}.photo{border-radius:50%;object-fit:cover;flex-shrink:0}
 .course-list{margin:4px 0;padding-inline-start:22px}.course-list li{padding:3px 0}.course-list li p{margin:2px 0}
 @media(max-width:640px){main{margin:0;border-radius:0}}
-@media print{@page{size:A4;margin:12mm}body{background:#fff;font-size:10.5pt}main{margin:0;box-shadow:none;max-width:none;border-radius:0}h2{break-after:avoid}.skills li{border-color:#cbd5e1}}
+@media print{@page{size:A4;margin:12mm}body{background:#fff;font-size:10pt}main{margin:0;box-shadow:none;max-width:none;border-radius:0}h2{break-after:avoid}.skills li{border-color:#cbd5e1}}
 """
 
     if layout == "sidebar":
