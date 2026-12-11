@@ -437,7 +437,7 @@ class EditorPage:
             pane([action("راهنمای این بخش • مهارت‌ها", lambda e: self.app.show_workshop("formula"), ft.Icons.SCHOOL_OUTLINED),
                   self.skills_field,
                   action("پیشنهاد مهارت‌های مرتبط", self.suggest_skills, ft.Icons.AUTO_FIX_HIGH),
-                  card(ft.Text("برای مدیریت صنعتی: تحلیل عملیات، برنامه‌ریزی تولید، کنترل کیفیت و زنجیرهٔ تأمین. مهارت‌ها را دقیق و صادقانه بنویسید.", color=MUTED)),
+                  card(ft.Text("برای هر حوزه، مهارت را با ابزار، پروژه یا تجربهٔ واقعی پشتیبانی کنید. کلیدواژه‌های شغل هدف را فقط وقتی به کار ببرید که واقعاً با توانایی شما منطبق‌اند.", color=MUTED)),
                   self.interests_field]),
             self._record_pane("گواهی‌ها، دوره‌ها و زبان‌ها را ثبت کنید.", ["certifications", "languages"]),
             self._record_pane("لینک پروفایل حرفه‌ای (لینکدین، گیت‌هاب) و جوایز و افتخارات خود را ثبت کنید.", ["links", "awards"]),

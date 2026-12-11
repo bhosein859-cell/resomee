@@ -1,6 +1,6 @@
 [project]
 name = "resumeforge-offline"
-version = "1.3.0"
+version = "1.4.0"
 description = "Offline Persian resume builder for industrial management students"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"

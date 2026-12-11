@@ -44,6 +44,23 @@ def test_ui_construct_edit_save_preview(tmp_path):
     assert app.mode == "home"
 
 
+def test_sample_picker_opens_a_field_specific_editable_example(tmp_path):
+    import flet as ft
+    page = FakePage()
+    configure_theme(page)
+    app = ResumeForgeApp(page, Database(tmp_path / "resume.db"))
+    app.show_sample_picker()
+    dialog = page.dialogs[-1]
+    buttons = [control for control in dialog.content.content.controls if isinstance(control, ft.Button)]
+    assert len(buttons) >= 6
+    tech = next(button for button in buttons if button.content == "فناوری و نرم‌افزار")
+    tech.on_click(None)
+    assert app.mode == "editor"
+    assert app.editor.document["title"] == "نمونهٔ آموزشی — فناوری و نرم‌افزار"
+    assert app.editor.personal["headline"].value.startswith("دانشجوی مهندسی کامپیوتر")
+    assert app.dirty
+
+
 def test_invalid_form_is_not_saved(tmp_path):
     page = FakePage()
     configure_theme(page)

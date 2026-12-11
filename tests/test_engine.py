@@ -3,7 +3,7 @@ import base64
 import json
 import pytest
 from config import MAX_BACKUP_BYTES
-from logic.resume_engine import (blank_resume, sample_resume, validate_resume, export_json, import_json, templates)
+from logic.resume_engine import (blank_resume, sample_resume, sample_resume_variants, validate_resume, export_json, import_json, templates)
 from logic.offline_ai import OfflineAssistant
 
 
@@ -11,6 +11,17 @@ def test_sample_and_templates():
     doc = validate_resume(sample_resume())
     assert doc["personal"]["full_name"]
     assert len(templates()) == 7
+
+
+def test_samples_cover_multiple_fields_and_are_validated_examples():
+    examples = sample_resume_variants()
+    assert len(examples) >= 6
+    assert {example["id"] for example in examples} >= {"industrial", "technology", "creative", "academic", "business", "health"}
+    for example in examples:
+        document = validate_resume(example["document"])
+        assert document["personal"]["full_name"]
+        if example["id"] != "industrial":
+            assert "آموزشی" in example["description"]
 
 
 def test_blank_needs_name():
@@ -73,6 +84,17 @@ def test_assistant_excludes_known_skills():
     skills = OfflineAssistant().suggest_improvement("excel، Lean\nERP", "skills")
     assert "Excel" not in skills and "Lean" not in skills and "ERP" not in skills
     assert "Six Sigma" in skills
+
+
+def test_offline_assistant_suggests_skills_across_fields():
+    assistant = OfflineAssistant()
+    software = assistant.suggest_improvement("Python, Git", "skills")
+    design = assistant.suggest_improvement("Figma, طراحی گرافیک", "skills")
+    health = assistant.suggest_improvement("پرستاری", "skills")
+    assert "آزمون نرم‌افزار" in software
+    assert "طراحی تجربهٔ کاربر" in design
+    assert "مراقبت سلامت" in health
+    assert not any("درصد" in item or "٪" in item for item in software + design + health)
 
 
 def test_empty_assistant():

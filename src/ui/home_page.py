@@ -51,11 +51,11 @@ def build_home(app):
         card(ft.Column([
             ft.Text("آیندهٔ شغلی‌ات را بساز", color="#60A5FA", size=13),
             title("تجربه‌های تو، روایت حرفه‌ای تو.", 29),
-            ft.Text("رزومهٔ فارسی برای مدیریت صنعتی؛ بدون حساب کاربری، بدون سرویس خارجی، با اختیار کامل روی داده‌ها.", color=MUTED),
+            ft.Text("رزومهٔ فارسی برای دانشجوها و متخصصان حوزه‌های گوناگون؛ بدون حساب کاربری یا سرویس ابری و با ذخیره‌سازی محلی.", color=MUTED),
             ft.Row([
                 action("رزومهٔ جدید", lambda e: app.new_resume(), ft.Icons.ADD, True),
                 action("بازیابی JSON", app.import_backup, ft.Icons.FILE_OPEN_OUTLINED),
-                action("ساخت نمونه", lambda e: app.new_sample(), ft.Icons.AUTO_AWESOME_OUTLINED),
+                action("نمونه‌های حوزه‌های مختلف", lambda e: app.show_sample_picker(), ft.Icons.AUTO_AWESOME_OUTLINED),
                 action("کارگاه رزومه‌نویسی", lambda e: app.show_workshop(), ft.Icons.SCHOOL_OUTLINED),
                 action("قطب‌نمای مهارت‌ها و علایق", lambda e: app.show_skills_compass(), ft.Icons.EXPLORE_OUTLINED),
                 action("نامه‌های پوششی", lambda e: app.show_cover_letters(), ft.Icons.MAIL_OUTLINE),

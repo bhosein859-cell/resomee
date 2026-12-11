@@ -63,6 +63,21 @@ def test_priorities_recommendations_and_truthful_drafts():
                for prompt in achievement_prompts(profile))
 
 
+def test_skills_compass_covers_more_than_operations_and_supports_sector_recommendations():
+    from logic.skills_compass import bank_for
+    domains = bank_for("skills", "domain")
+    assert "پرستاری" in domains and "حقوق" in domains and "بازاریابی" in domains
+    assert "توسعهٔ نرم‌افزار" in bank_for("interests")
+    assert "طراحی تجربهٔ کاربر" in bank_for("skills", "technical")
+
+    technology = recommendations({"skills": ["Python"], "interests": ["توسعهٔ نرم‌افزار"]})
+    health = recommendations({"skills": ["پرستاری"], "interests": ["سلامت و مراقبت از بیمار"]})
+    creative = recommendations({"skills": ["Figma"], "interests": ["طراحی گرافیک و هنر"]})
+    assert technology["template"] == "ats"
+    assert health["template"] == "classic"
+    assert creative["template"] == "creative"
+
+
 def test_profile_persists_in_local_database(tmp_path):
     db = Database(tmp_path / "resume.db")
     profile = {"skills": ["Excel", "تحلیل داده"], "interests": ["بهبود فرایند"],

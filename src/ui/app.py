@@ -5,7 +5,7 @@ import logging
 import re
 import flet as ft
 from config import CREATOR_NAME, MAX_BACKUP_BYTES, VERSION
-from logic.resume_engine import blank_resume, sample_resume, import_json, export_json, templates
+from logic.resume_engine import blank_resume, sample_resume, sample_resume_variants, import_json, export_json, templates
 from logic.workshop_content import LESSON_IDS
 from logic.skills_compass import recommendations as compass_recommendations
 from logic.cover_letter_export import cover_letter_filename, cover_letter_pdf_bytes, cover_letter_txt_bytes
@@ -330,6 +330,31 @@ class ResumeForgeApp:
     def new_sample(self):
         self.edit(sample_resume())
         self.mark_dirty()
+
+    def show_sample_picker(self):
+        variants = sample_resume_variants()
+        choices = [ft.Button(
+            content=variant["label"],
+            icon=ft.Icons.AUTO_AWESOME_OUTLINED,
+            on_click=lambda e, item=variant: self.open_sample_variant(item),
+            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+        ) for variant in variants]
+        self.page.show_dialog(ft.AlertDialog(
+            modal=True,
+            title=title("نمونه‌های آموزشی در حوزه‌های مختلف", 18),
+            content=ft.Container(content=ft.Column([
+                ft.Text("این رزومه‌ها نمونه‌اند؛ پیش از استفاده، نام‌ها و جای‌خالی‌ها را با اطلاعات واقعی خود جایگزین کنید.",
+                        size=12, color=MUTED),
+                *choices,
+            ], spacing=10, scroll=ft.ScrollMode.AUTO, height=360)),
+            actions=[ft.TextButton("بستن", on_click=lambda e: self.page.pop_dialog())],
+        ))
+
+    def open_sample_variant(self, variant):
+        self.page.pop_dialog()
+        self.edit(variant["document"])
+        self.mark_dirty()
+        self.notify("نمونهٔ آموزشی باز شد؛ پیش از استفاده همهٔ اطلاعات نمونه و جای‌خالی‌ها را جایگزین کنید.")
 
     def open_resume(self, rid):
         try:
